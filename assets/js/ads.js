@@ -49,6 +49,14 @@ window.BLOG_AD_CONFIG = {
     // 제휴 링크는 글 front matter의 recommend[].url 에 넣는 방식을 권장합니다.
     // (build.py가 rel="sponsored nofollow" 와 대가성 문구를 자동으로 붙입니다.)
     partnersId: "AF4000158",     // 쿠팡 파트너스 ID (2026-12-14 발급)
+    // 다이나믹 배너(캐러셀). build.py가 넣은 [data-coupang-widget] 자리에 iframe으로 붙는다.
+    // 높이는 CSS에서 140px로 예약되어 있어 레이아웃 이동(CLS)이 없다.
+    widget: {
+      id: "1066289",
+      trackingCode: "AF4000158",
+      template: "carousel",
+      height: 140
+    },
     widgetScript: "",           // 위젯 스크립트 URL을 쓰는 경우에만 입력
     disclosure: "이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다."
   },
@@ -162,10 +170,49 @@ window.BLOG_AD_CONFIG = {
   }
 
   /* ---------------------------------------------------------------- 쿠팡 위젯 */
+  function widgetSrc(widget, width, height) {
+    return "https://ads-partners.coupang.com/widgets.html"
+      + "?id=" + encodeURIComponent(widget.id)
+      + "&template=" + encodeURIComponent(widget.template || "carousel")
+      + "&trackingCode=" + encodeURIComponent(widget.trackingCode)
+      + "&subId="
+      + "&width=" + encodeURIComponent(width)
+      + "&height=" + encodeURIComponent(height)
+      + "&tsource=";
+  }
+
+  function renderCoupangInline(box) {
+    var widget = (CFG.coupang || {}).widget;
+    if (!widget || !widget.id || !widget.trackingCode) return false;
+    var height = parseInt(widget.height, 10) || 140;
+    var width = Math.round(box.clientWidth || 680);
+    width = Math.max(280, Math.min(680, width));
+    if (window.innerWidth <= 420) width = Math.min(width, 320);
+    var frame = document.createElement("iframe");
+    frame.src = widgetSrc(widget, width, height);
+    frame.width = String(width);
+    frame.height = String(height);
+    frame.title = "쿠팡 파트너스 추천 상품";
+    frame.setAttribute("frameborder", "0");
+    frame.setAttribute("scrolling", "no");
+    frame.setAttribute("referrerpolicy", "unsafe-url");
+    frame.style.width = "100%";
+    frame.style.height = height + "px";
+    frame.style.border = "0";
+    box.innerHTML = "";
+    box.appendChild(frame);
+    box.setAttribute("data-loaded", "1");
+    return true;
+  }
+
   function renderCoupang() {
-    if (!CFG.coupang || !CFG.coupang.enabled || !CFG.coupang.widgetScript) return;
-    qsa("[data-coupang-widget]").forEach(function (el) {
+    if (!CFG.coupang || !CFG.coupang.enabled) return;
+    var boxes = qsa("[data-coupang-widget]");
+    if (!boxes.length) return;
+    boxes.forEach(function (el) {
       if (el.getAttribute("data-loaded") === "1") return;
+      if (renderCoupangInline(el)) return;
+      if (!CFG.coupang.widgetScript) return;
       el.setAttribute("data-loaded", "1");
       var s = document.createElement("script");
       s.src = CFG.coupang.widgetScript;
