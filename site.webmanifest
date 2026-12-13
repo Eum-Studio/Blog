@@ -1,6 +1,6 @@
 {
-  "name": "기준노트",
-  "short_name": "기준노트",
+  "name": "기준이음",
+  "short_name": "기준이음",
   "lang": "ko",
   "start_url": "/Blog/",
   "display": "standalone",
