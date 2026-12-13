@@ -20,5 +20,9 @@
     <figcaption>PC 1280 × 800</figcaption>
     <iframe id="d" src="./" width="1280" height="800" title="PC 미리보기"></iframe>
   </figure>
+  <script>
+    var p = new URLSearchParams(location.search).get('p');
+    if (p) { document.getElementById('m').src = p; document.getElementById('d').src = p; }
+  </script>
 </body>
 </html>
