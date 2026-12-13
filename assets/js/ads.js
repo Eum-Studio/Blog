@@ -48,7 +48,7 @@ window.BLOG_AD_CONFIG = {
     enabled: true,
     // 제휴 링크는 글 front matter의 recommend[].url 에 넣는 방식을 권장합니다.
     // (build.py가 rel="sponsored nofollow" 와 대가성 문구를 자동으로 붙입니다.)
-    partnersId: "",             // 예: "AF1234567" (링크 생성기 ID)
+    partnersId: "AF4000158",     // 쿠팡 파트너스 ID (2026-12-14 발급)
     widgetScript: "",           // 위젯 스크립트 URL을 쓰는 경우에만 입력
     disclosure: "이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다."
   },
