@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="기준노트">
+  <defs>
+    <linearGradient id="g" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0d2b45"/><stop offset="1" stop-color="#0f766e"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#g)"/>
+  <rect x="14" y="16" width="24" height="4.2" rx="2.1" fill="#fff" opacity=".93"/>
+  <rect x="14" y="25.6" width="16.8" height="4.2" rx="2.1" fill="#fff" opacity=".6"/>
+  <path d="M13.6 44h36.8" stroke="#fff" stroke-width="3.4" stroke-linecap="round" opacity=".93"/>
+  <path d="M19.4 44v-5M31.4 44v-7M43.4 44v-5" stroke="#fff" stroke-width="2.6" stroke-linecap="round" opacity=".72"/>
+</svg>

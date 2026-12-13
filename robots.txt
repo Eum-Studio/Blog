@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+
+# 검색 로봇이 읽을 필요 없는 파일 (경로는 호스트 루트 기준)
+Disallow: /Blog/search.html
+
+Sitemap: https://prize7777777.github.io/Blog/sitemap.xml

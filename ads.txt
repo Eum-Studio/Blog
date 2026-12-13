@@ -1,0 +1,5 @@
+# ads.txt — Google AdSense 승인 후 아래 주석을 풀고 pub-ID를 실제 값으로 바꾸세요.
+# google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0
+#
+# 카카오 애드핏은 ads.txt 등록 대상이 아닙니다(카카오 정책 기준).
+# 쿠팡 파트너스는 제휴 링크 방식이라 ads.txt와 무관합니다.
