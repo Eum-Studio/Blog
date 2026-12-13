@@ -22,7 +22,7 @@
   </figure>
   <script>
     var p = new URLSearchParams(location.search).get('p');
-    if (p) { document.getElementById('m').src = p; document.getElementById('d').src = p; }
+    if (p) { var h = location.hash || ''; document.getElementById('m').src = p + h; document.getElementById('d').src = p + h; }
   </script>
 </body>
 </html>
