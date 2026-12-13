@@ -25,6 +25,13 @@
   --radius-sm: 10px;
   --shadow-sm: 0 1px 2px rgba(16, 24, 40, .05);
   --shadow: 0 8px 24px -12px rgba(16, 24, 40, .18);
+  --grad-brand: linear-gradient(135deg, #0f766e 0%, #3b4b9e 52%, #2dd4bf 100%);
+  --grad-brand-soft: linear-gradient(120deg, rgba(15,118,110,.10) 0%, rgba(59,75,158,.10) 52%, rgba(45,212,191,.16) 100%);
+  --grad-hero:
+    radial-gradient(900px 380px at 8% -12%, rgba(45,212,191,.20), transparent 60%),
+    radial-gradient(820px 360px at 92% -8%, rgba(99,102,241,.16), transparent 62%),
+    linear-gradient(180deg, #f7fbfa 0%, #ffffff 72%);
+  --grad-card: linear-gradient(135deg, #0b3b46 0%, #26346b 55%, #0f5f57 100%);
   --max: 1120px;
   --read: 720px;
   --font: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
@@ -49,6 +56,12 @@
   --danger: #fda29b;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4);
   --shadow: 0 10px 30px -14px rgba(0, 0, 0, .7);
+  --grad-brand-soft: linear-gradient(120deg, rgba(45,212,191,.14) 0%, rgba(129,140,248,.16) 52%, rgba(45,212,191,.10) 100%);
+  --grad-hero:
+    radial-gradient(920px 400px at 8% -12%, rgba(45,212,191,.22), transparent 62%),
+    radial-gradient(820px 380px at 92% -8%, rgba(99,102,241,.26), transparent 64%),
+    linear-gradient(180deg, #0b1220 0%, #0a111c 100%);
+  --grad-card: linear-gradient(135deg, #0a2d36 0%, #1d2450 55%, #0b3f3a 100%);
 }
 
 * { box-sizing: border-box; }
@@ -263,9 +276,7 @@ blockquote p:last-child { margin-bottom: 0; }
 /* ---------------------------------------------------------------- hero */
 .hero {
   border-bottom: 1px solid var(--line);
-  background:
-    radial-gradient(1200px 420px at 85% -10%, var(--accent-soft) 0%, transparent 62%),
-    linear-gradient(180deg, var(--surface) 0%, var(--paper) 100%);
+  background: var(--grad-hero);
 }
 .hero-inner { padding: 64px 24px 52px; max-width: 920px; }
 .eyebrow {
@@ -274,7 +285,8 @@ blockquote p:last-child { margin-bottom: 0; }
   font-weight: 700;
   letter-spacing: .06em;
   color: var(--accent-ink);
-  background: var(--accent-soft);
+  background: var(--grad-brand-soft);
+  border: 1px solid rgba(15, 118, 110, .14);
   border-radius: 999px;
   padding: 5px 12px;
   margin-bottom: 18px;
@@ -314,12 +326,12 @@ blockquote p:last-child { margin-bottom: 0; }
   font-weight: 700;
   font-size: 15px;
   color: #fff;
-  background: var(--navy);
+  background: var(--grad-brand);
   border: 0;
   border-radius: 12px;
   cursor: pointer;
 }
-[data-theme="dark"] .hero-search button { color: #08131f; background: var(--accent); }
+[data-theme="dark"] .hero-search button { color: #04140f; background: var(--grad-brand); }
 .hero-search button:hover { filter: brightness(1.06); }
 
 .hero-stats {
@@ -505,7 +517,9 @@ blockquote p:last-child { margin-bottom: 0; }
 .cross-card {
   padding: 30px 28px;
   border-radius: 18px;
-  background: linear-gradient(135deg, #0d2b45 0%, #124a4a 100%);
+  background:
+    radial-gradient(520px 240px at 88% -20%, rgba(45, 212, 191, .30), transparent 62%),
+    var(--grad-card);
   color: #eaf2f8;
 }
 .cross-kicker {

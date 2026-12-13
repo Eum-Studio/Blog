@@ -1,32 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="기준노트 — 공식 원문으로 확인하는 생활 제도 정보">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="기준이음 — 공식 원문으로 확인하는 생활 제도 정보">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#0d2b45"/><stop offset="1" stop-color="#0f4f4a"/>
+      <stop offset="0" stop-color="#07222b"/>
+      <stop offset=".52" stop-color="#101a3d"/>
+      <stop offset="1" stop-color="#0a3b38"/>
     </linearGradient>
-    <radialGradient id="glow" cx="0.82" cy="0.08" r="0.7">
-      <stop offset="0" stop-color="#2dd4bf" stop-opacity=".28"/><stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/>
+    <radialGradient id="glowA" cx="0.14" cy="0.04" r="0.62">
+      <stop offset="0" stop-color="#2dd4bf" stop-opacity=".34"/><stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/>
     </radialGradient>
+    <radialGradient id="glowB" cx="0.9" cy="0.08" r="0.6">
+      <stop offset="0" stop-color="#6f7bff" stop-opacity=".34"/><stop offset="1" stop-color="#6f7bff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tile" x1="96" y1="96" x2="196" y2="196" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0f766e"/><stop offset=".52" stop-color="#3b4b9e"/><stop offset="1" stop-color="#2dd4bf"/>
+    </linearGradient>
   </defs>
   <rect width="1200" height="630" fill="url(#bg)"/>
-  <rect width="1200" height="630" fill="url(#glow)"/>
-  <g transform="translate(96,96)">
-    <rect width="72" height="72" rx="18" fill="#ffffff" opacity=".12"/>
-    <rect x="16" y="19" width="28" height="5" rx="2.5" fill="#fff" opacity=".95"/>
-    <rect x="16" y="30" width="19" height="5" rx="2.5" fill="#fff" opacity=".62"/>
-    <path d="M15 51h42" stroke="#fff" stroke-width="3.8" stroke-linecap="round" opacity=".95"/>
-    <path d="M22 51v-5.6M34 51v-8M46 51v-5.6" stroke="#fff" stroke-width="2.8" stroke-linecap="round" opacity=".7"/>
-    <text x="92" y="34" font-family="'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif" font-size="30" font-weight="700" fill="#ffffff">기준노트</text>
-    <text x="92" y="60" font-family="'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif" font-size="17" fill="#b7d5d3">공식 원문으로 확인하는 생활 제도 정보</text>
+  <rect width="1200" height="630" fill="url(#glowA)"/>
+  <rect width="1200" height="630" fill="url(#glowB)"/>
+
+  <g transform="translate(96,92)">
+    <rect x="0" y="0" width="96" height="96" rx="26" fill="url(#tile)"/>
+    <rect x="26" y="18" width="36" height="46" rx="6" fill="#ffffff"/>
+    <path d="M33 29h21M33 38h16M33 47h20" stroke="#0f766e" stroke-width="3.4" stroke-linecap="round" opacity=".92"/>
+    <path d="M33 55h11" stroke="#3b4b9e" stroke-width="3.4" stroke-linecap="round" opacity=".55"/>
+    <path d="M41 70c11 4 22-3 24-14" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity=".9"/>
+    <path d="M57 63l5 5 9-10" fill="none" stroke="#ffffff" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
-  <text x="96" y="286" font-family="'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif" font-size="62" font-weight="800" fill="#ffffff" letter-spacing="-2">돈이 걸린 제도는,</text>
-  <text x="96" y="366" font-family="'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif" font-size="62" font-weight="800" fill="#7fe3d6" letter-spacing="-2">원문으로 확인합니다</text>
-  <text x="96" y="442" font-family="'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif" font-size="24" fill="#cfe0e8">세금 · 부동산 · 자격증 · 생활금융</text>
-  <g font-family="'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif" font-size="19" fill="#9fc4c9">
-    <rect x="96" y="492" width="286" height="46" rx="10" fill="#ffffff" opacity=".08"/>
-    <text x="118" y="521">국세청 · 법령정보센터 대조</text>
-    <rect x="400" y="492" width="262" height="46" rx="10" fill="#ffffff" opacity=".08"/>
-    <text x="422" y="521">글마다 기준일 표기</text>
-    <rect x="680" y="492" width="252" height="46" rx="10" fill="#ffffff" opacity=".08"/>
-    <text x="702" y="521">표 · 계산 · 체크리스트</text>
+
+  <g font-family="'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif">
+    <text x="222" y="140" font-size="44" font-weight="800" fill="#ffffff" letter-spacing="-1.2">기준</text>
+    <text x="318" y="140" font-size="44" font-weight="900" fill="#5eead4" letter-spacing="-1.2">이음</text>
+    <rect x="318" y="152" width="96" height="4" rx="2" fill="#2dd4bf" opacity=".55"/>
+    <text x="222" y="180" font-size="22" fill="#a9c6cf">공식 원문으로 확인하는 생활 제도 정보</text>
   </g>
+
+  <g font-family="'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif" font-size="26" fill="#dff4f1">
+    <text x="96" y="330" font-size="52" font-weight="800" fill="#ffffff" letter-spacing="-1.6">돈이 걸린 제도는,</text>
+    <text x="96" y="398" font-size="52" font-weight="800" fill="#ffffff" letter-spacing="-1.6">원문으로 확인합니다</text>
+    <text x="96" y="456" font-size="24" fill="#9fd8cf">양도소득세 · 증여세 · 취득세 · 전세 계약 · 청약 · 자격시험 · 예금자보호 · 국민연금</text>
+  </g>
+
+  <g transform="translate(96,512)">
+    <rect width="212" height="52" rx="26" fill="#ffffff" opacity=".10"/>
+    <text x="26" y="34" font-family="'Apple SD Gothic Neo','Noto Sans KR',sans-serif" font-size="22" font-weight="700" fill="#ffffff">기준일·출처 표기</text>
+    <rect x="232" width="176" height="52" rx="26" fill="#ffffff" opacity=".10"/>
+    <text x="258" y="34" font-family="'Apple SD Gothic Neo','Noto Sans KR',sans-serif" font-size="22" font-weight="700" fill="#ffffff">11편 정리</text>
+  </g>
+
+  <text x="1104" y="546" text-anchor="end" font-family="'Apple SD Gothic Neo','Noto Sans KR',sans-serif" font-size="22" fill="#7fb7b0">prize7777777.github.io/Blog</text>
 </svg>

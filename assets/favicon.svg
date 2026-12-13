@@ -1,12 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="기준노트">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40" role="img" aria-label="기준이음 로고">
   <defs>
-    <linearGradient id="g" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#0d2b45"/><stop offset="1" stop-color="#0f766e"/>
+    <linearGradient id="gnG" x1="2" y1="1" x2="38" y2="39" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0f766e"/>
+      <stop offset=".52" stop-color="#3b4b9e"/>
+      <stop offset="1" stop-color="#2dd4bf"/>
+    </linearGradient>
+    <linearGradient id="gnPage" x1="9.4" y1="7.8" x2="25.8" y2="28.4" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e4fbf6"/>
     </linearGradient>
   </defs>
-  <rect width="64" height="64" rx="16" fill="url(#g)"/>
-  <rect x="14" y="16" width="24" height="4.2" rx="2.1" fill="#fff" opacity=".93"/>
-  <rect x="14" y="25.6" width="16.8" height="4.2" rx="2.1" fill="#fff" opacity=".6"/>
-  <path d="M13.6 44h36.8" stroke="#fff" stroke-width="3.4" stroke-linecap="round" opacity=".93"/>
-  <path d="M19.4 44v-5M31.4 44v-7M43.4 44v-5" stroke="#fff" stroke-width="2.6" stroke-linecap="round" opacity=".72"/>
+  <rect width="40" height="40" rx="11" fill="url(#gnG)"/>
+  <rect x="9.2" y="7.6" width="16.2" height="20.2" rx="2.6" fill="url(#gnPage)"/>
+  <path d="M12.4 12.4h9.4M12.4 16.8h7M12.4 21.2h8.6" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" opacity=".92"/>
+  <path d="M12.4 25.2h4.8" stroke="#3b4b9e" stroke-width="1.9" stroke-linecap="round" opacity=".55"/>
+  <path d="M16.6 31.4c6.3 2.2 12.6-1.6 13.9-7.9" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" opacity=".88"/>
+  <path d="M25.9 27.4l2.2 2.2 4.1-4.5" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
