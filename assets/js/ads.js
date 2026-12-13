@@ -11,7 +11,7 @@ window.BLOG_AD_CONFIG = {
 
   /* 1) Google AdSense -------------------------------------------------- */
   adsense: {
-    client: "",                 // 예: "ca-pub-1234567890123456"
+    client: "ca-pub-4659740942773066",   // 2026-12-13 등록
     slots: {                    // 광고 단위(data-ad-slot) ID
       top: "",                  // 목록 상단
       inArticle: "",            // 본문 상단
