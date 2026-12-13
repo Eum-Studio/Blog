@@ -16,6 +16,7 @@ window.BLOG_AD_CONFIG = {
       top: "",                  // 목록 상단
       inArticle: "",            // 본문 상단
       bottom: "",               // 본문 중간
+      articleEnd: "",           // 글 하단
       list: "",                 // 홈/카테고리
       sidebar: ""
     }
@@ -28,6 +29,7 @@ window.BLOG_AD_CONFIG = {
       top: "",                  // 권장 320x100 / PC 728x90
       inArticle: "",            // 권장 300x250
       bottom: "",               // 권장 300x250
+      articleEnd: "",           // 권장 300x250 (글 하단)
       list: "",                 // 권장 320x100
       sidebar: ""               // 권장 160x600
     },
@@ -35,6 +37,7 @@ window.BLOG_AD_CONFIG = {
       top: [320, 100],
       inArticle: [300, 250],
       bottom: [300, 250],
+      articleEnd: [300, 250],
       list: [320, 100],
       sidebar: [160, 600]
     }
