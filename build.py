@@ -39,6 +39,18 @@ YOUTUBE_NAME = "피치"
 HUB_URL = "https://prize7777777.github.io/"
 TODAY = datetime.date(2026, 12, 13)
 
+# Google Analytics 4 — 계정 '이음' · 속성 '이음 통합 웹' · 웹 스트림 '이음 통합' (2026-12-14 개설)
+GA_MEASUREMENT_ID = "G-CE0N0MQ63E"
+GTAG_HEAD = ("<!-- Google tag (gtag.js) -->\n"
+             f'<script async src="https://www.googletagmanager.com/gtag/js?id={GA_MEASUREMENT_ID}"></script>\n'
+             "<script>\n  window.dataLayer = window.dataLayer || [];\n"
+             "  function gtag(){dataLayer.push(arguments);}\n"
+             "  gtag('js', new Date());\n"
+             f"  gtag('config', '{GA_MEASUREMENT_ID}');\n</script>")
+
+# 검색엔진·포털 노출용 기본 키워드 (브랜드명 포함)
+KEYWORDS = "기준이음, 기출이음, 생활 제도 정보, 세금, 부동산, 자격증, 생활금융"
+
 # Google AdSense 퍼블리셔 ID (2026-12-13 사이트 등록)
 ADSENSE_CLIENT = "ca-pub-4659740942773066"
 PUBLISHED = "2026-12-13"
@@ -69,7 +81,7 @@ SHORTS_TOPICS = [
     {"label": "전세보증금 지키기", "slug": "전입신고-확정일자-대항력-우선변제"},
     {"label": "청약통장 1순위", "slug": "청약통장-1순위-소득공제"},
     {"label": "예금자보호 한도", "slug": "예금자보호-1억-별도한도"},
-    {"label": "소비자 권리·환불", "slug": None, "note": "청약철회·환급 기준"},
+    {"label": "소비자 권리·환불", "slug": "온라인-쇼핑-청약철회-7일-제한사유"},
 ]
 
 
@@ -343,6 +355,7 @@ def load_posts():
         meta.setdefault("faq", [])
         meta.setdefault("sources", [])
         meta.setdefault("recommend", [])
+        meta.setdefault("shorts", [])
         meta.setdefault("featured", False)
         meta.setdefault("order", 0)
         meta["_body"] = m.group(2)
@@ -451,7 +464,7 @@ def footer(rel=""):
         "v1": asset_ver("assets/js/site.js"), "v2": asset_ver("assets/js/ads.js")}
 
 
-def shell(rel, title, desc, body, active="", canonical="", jsonld=None, extra_head="", og_type="website", noindex=False):
+def shell(rel, title, desc, body, active="", canonical="", jsonld=None, extra_head="", og_type="website", noindex=False, keywords=None):
     canonical = canonical or (BASE_URL.rstrip("/") + "/" + (rel and "" or "index.html"))
     ld = ""
     if jsonld:
@@ -467,6 +480,7 @@ def shell(rel, title, desc, body, active="", canonical="", jsonld=None, extra_he
 <script>try{var t=localStorage.getItem("gijun.theme.v1");if(!t){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
 <title>%(title)s</title>
 <meta name="description" content="%(desc)s">
+<meta name="keywords" content="%(keywords)s">
 %(robots)s
 <link rel="canonical" href="%(canonical)s">
 <meta property="og:type" content="%(ogtype)s">
@@ -484,6 +498,7 @@ def shell(rel, title, desc, body, active="", canonical="", jsonld=None, extra_he
 <link rel="alternate" type="application/rss+xml" title="%(site)s RSS" href="%(rel)srss.xml">
 <link rel="stylesheet" href="%(rel)sassets/css/style.css?v=%(cssv)s">
 %(extra)s
+%(gtag)s
 %(ld)s
 </head>
 <body>
@@ -498,6 +513,7 @@ def shell(rel, title, desc, body, active="", canonical="", jsonld=None, extra_he
         "desc": esc(desc), "robots": robots, "canonical": esc(canonical),
         "ogtype": og_type, "site": SITE, "base": BASE_URL.rstrip("/"), "rel": rel,
         "cssv": asset_ver("assets/css/style.css"), "extra": extra_head, "ld": ld,
+        "gtag": GTAG_HEAD, "keywords": esc(keywords or KEYWORDS),
         "adclient": ADSENSE_CLIENT,
         "header": header(rel, active), "body": body, "footer": footer(rel)}
 
@@ -510,6 +526,22 @@ def ad_slot(slot, size="auto", rel=""):
             '<span class="ad-label">광고</span>'
             '<div class="ad-slot" data-slot="%s" data-size="%s" style="--ad-h:%spx">'
             '<span class="ad-fallback">광고 영역입니다</span></div></aside>' % (slot, size, h))
+
+
+COUPANG_DISCLOSURE = ("이 포스팅은 쿠팡 파트너스 활동의 일환으로, "
+                      "이에 따른 일정액의 수수료를 제공받습니다.")
+
+
+def coupang_banner(rel="", title="쿠팡 파트너스 추천 상품", disclosure=True):
+    """쿠팡 파트너스 다이나믹 배너(캐러셀, id 1066289). 140px 높이를 예약해 CLS가 없다.
+
+    실제 iframe 주입은 assets/js/ads.js 의 [data-coupang-widget] 처리부가 한다."""
+    disc = ('<p class="affiliate"><span class="affiliate-tag">광고</span>%s</p>' % COUPANG_DISCLOSURE) if disclosure else ""
+    return ('<section class="coupang-widget" aria-labelledby="cw-h">'
+            '<div class="cw-head"><h2 id="cw-h">%s</h2><span class="cw-note">쿠팡 파트너스 · 광고</span></div>'
+            '%s'
+            '<div class="cw-frame" data-coupang-widget data-height="140"></div>'
+            '</section>' % (esc(title), disc))
 
 
 def breadcrumbs(items, rel=""):
@@ -570,6 +602,42 @@ def post_card(p, rel, featured=False):
         "cls": cls, "rel": rel, "url": post_url(p), "cat": p["category"], "catname": cat["name"],
         "title": esc(p["title"]), "desc": esc(p["description"]), "date": kdate_short(p["date"]),
         "read": meta}
+
+
+def shorts_section(p):
+    """글별 쇼츠 연결 카드.
+
+    front matter의 `shorts:`(ep·title·url·note)가 있으면 해당 쇼츠를 제목과 직접 링크
+    (https://youtube.com/shorts/{id})로 보여 주고, 없으면 채널 안내 카드만 둔다.
+    """
+    items = p.get("shorts") or []
+    if not items:
+        return ("<section class=\"cross-card shorts-cta\">\n"
+                "  <p class=\"cross-kicker\">유튜브 · %s 쇼츠</p>\n"
+                "  <h2>이 주제를 짧게 보고 싶다면</h2>\n"
+                "  <p>%s 채널에서 생활 정보를 1분 쇼츠로 올립니다. 쇼츠로 먼저 본 주제는 이 글처럼 표·계산 예시·공식 출처까지 붙여 다시 정리합니다.</p>\n"
+                "  <a class=\"btn\" href=\"%s\" target=\"_blank\" rel=\"noopener\">%s 채널 열기</a>\n"
+                "</section>" % (YOUTUBE_NAME, YOUTUBE_NAME, YOUTUBE_URL, YOUTUBE_NAME))
+    lis = []
+    for s in items:
+        note = '<span class="sv-note">%s</span>' % esc(s["note"]) if s.get("note") else ""
+        try:
+            ep = int(s.get("ep") or 0)
+        except (TypeError, ValueError):
+            ep = 0
+        badge = "EP.%02d" % ep if ep else "쇼츠"
+        lis.append('<li><a class="sv-link" href="%s" target="_blank" rel="noopener">'
+                   '<span class="sv-ep">%s</span>'
+                   '<span class="sv-title">%s</span>%s'
+                   '<span class="sv-go">유튜브에서 보기</span></a></li>'
+                   % (esc(s.get("url", "")), badge, esc(s.get("title", "")), note))
+    return ('<section class="cross-card shorts-cta shorts-videos" aria-labelledby="shorts-h">\n'
+            '  <p class="cross-kicker">유튜브 · %s 쇼츠</p>\n'
+            '  <h2 id="shorts-h">이 글을 쇼츠로 먼저 보기</h2>\n'
+            '  <ul class="sv-list">%s</ul>\n'
+            '  <p class="sv-channel">쇼츠에서 조건을 빠르게 보고, 이 글에서 표·계산 예시·공식 출처까지 확인하세요. '
+            '<a href="%s" target="_blank" rel="noopener">%s 채널 열기</a></p>\n'
+            '</section>' % (YOUTUBE_NAME, "".join(lis), YOUTUBE_URL, YOUTUBE_NAME))
 
 
 def build_index(posts):
@@ -675,12 +743,15 @@ def build_index(posts):
     <p class="shorts-lead">쇼츠로 먼저 다룬 주제를 글로 확인하세요. 정리된 글에는 표·계산 예시·공식 출처가 함께 있습니다.</p>
     <ul class="shorts-list">%(shorts)s</ul>
   </div>
-</section>""" % {
+</section>
+
+<div class="wrap section">%(cw)s</div>""" % {
         "desc": DESC, "n": len(posts),
         "src": len({s.get("org") for p in posts for s in p["sources"] if s.get("org")}) or 1,
         "today": kdate_short(TODAY.isoformat()), "cards": cards,
         "ad": ad_slot("list", "320x100"), "rows": rows, "chips": chips, "cbt": CBT_URL,
         "cbtname": CBT_NAME, "yt": YOUTUBE_URL, "ytname": YOUTUBE_NAME, "shorts": shorts_chips,
+        "cw": coupang_banner(""),
         "filters": filters}
 
     jsonld = [
@@ -721,7 +792,8 @@ def build_category(posts, cat):
     desc = cat["desc"]
     canonical = abs_url(cat_url(cat["slug"]))
     jsonld = crumbs_jsonld([("홈", "index.html"), (cat["name"], cat_url(cat["slug"]))], canonical)
-    return shell("../", title, desc, body, active=cat["slug"], canonical=canonical, jsonld=jsonld)
+    return shell("../", title, desc, body, active=cat["slug"], canonical=canonical, jsonld=jsonld,
+                 keywords="%s, %s" % (SITE, cat["name"]))
 
 
 def insert_ads(content):
@@ -788,26 +860,25 @@ def build_post(posts, p):
 
     ad_end = ad_slot("articleEnd", "responsive", "../")
 
-    shorts_html = """<section class="cross-card shorts-cta">
-  <p class="cross-kicker">유튜브 · %s 쇼츠</p>
-  <h2>이 주제를 짧게 보고 싶다면</h2>
-  <p>%s 채널에서 생활 정보를 1분 쇼츠로 올립니다. 쇼츠로 먼저 본 주제는 이 글처럼 표·계산 예시·공식 출처까지 붙여 다시 정리합니다.</p>
-  <a class="btn" href="%s" target="_blank" rel="noopener">%s 채널 열기</a>
-</section>""" % (YOUTUBE_NAME, YOUTUBE_NAME, YOUTUBE_URL, YOUTUBE_NAME)
+    shorts_html = shorts_section(p)
 
     rec_html = ""
     if p["recommend"]:
-        cards = "".join(
-            '<li class="rec-card"><a href="%s" target="_blank" rel="sponsored nofollow noopener">'
-            '<span class="rec-title">%s</span><span class="rec-note">%s</span>'
-            '<span class="rec-go">쿠팡에서 보기</span></a></li>'
-            % (esc(r.get("url") or ("https://www.coupang.com/np/search?q=" + quote(r.get("query", r["title"])))),
-               esc(r["title"]), esc(r.get("note", ""))) for r in p["recommend"])
+        cards = []
+        for r in p["recommend"]:
+            link = r.get("url") or ("https://www.coupang.com/np/search?q=" + quote(r.get("query", r["title"])))
+            host = re.sub(r"^https?://", "", link).split("/")[0]
+            cards.append(
+                '<li class="rec-card"><a href="%s" target="_blank" rel="sponsored nofollow noopener">'
+                '<span class="rec-title">%s</span><span class="rec-note">%s</span>'
+                '<span class="rec-host">%s</span>'
+                '<span class="rec-go">쿠팡에서 보기</span></a></li>'
+                % (esc(link), esc(r["title"]), esc(r.get("note", "")), esc(host)))
         rec_html = """<section class="recommend" aria-labelledby="rec-h">
   <h2 id="rec-h">이 글과 함께 보면 좋은 것</h2>
+  <p class="affiliate"><span class="affiliate-tag">광고</span>이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>
   <ul class="rec-list">%s</ul>
-  <p class="affiliate">이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>
-</section>""" % cards
+</section>""" % "".join(cards)
 
     url = post_url(p)
     crumbs = [("홈", "index.html"), (cat["name"], cat_url(cat["slug"])), (p["title"], url)]
@@ -831,6 +902,7 @@ def build_post(posts, p):
     </div>
 %(shorts)s
 %(rec)s
+%(cw)s
 %(faq)s
 %(src)s
 %(adEnd)s
@@ -847,7 +919,8 @@ def build_post(posts, p):
         "catname": cat["name"], "rel": "../", "title": esc(p["title"]), "desc": esc(p["description"]),
         "author": esc(AUTHOR), "date": kdate_short(p["date"]), "updated": kdate_short(p["updated"]),
         "read": reading_time(content), "content": content, "toc": toc_html, "faq": faq_html,
-        "src": src_html, "related": rel_html, "rec": rec_html, "shorts": shorts_html, "adEnd": ad_end}
+        "src": src_html, "related": rel_html, "rec": rec_html, "shorts": shorts_html, "adEnd": ad_end,
+        "cw": coupang_banner("../", disclosure=not p["recommend"])}
 
     canonical = abs_url(url)
     jsonld = [
@@ -870,7 +943,8 @@ def build_post(posts, p):
                                        "acceptedAnswer": {"@type": "Answer", "text": plain(f["a"])}}
                                       for f in p["faq"]]})
     return shell("../", "%s | %s" % (p["title"], SITE), p["description"], body,
-                 active=p["category"], canonical=canonical, jsonld=jsonld, og_type="article")
+                 active=p["category"], canonical=canonical, jsonld=jsonld, og_type="article",
+                 keywords=", ".join([SITE] + list(p["tags"])))
 
 
 # ------------------------------------------------------------------ static pages
@@ -970,7 +1044,11 @@ def build_static(posts):
           "검색어는 서버로 전송되지 않고 브라우저 안에서만 처리됩니다.</p>"),
          ("auto", "2. 자동으로 남는 정보",
           "<p>호스팅(GitHub Pages)과 광고 사업자는 접속 기록(IP, 브라우저 종류, 방문 페이지, 시각)을 처리할 수 있습니다. "
-          "이는 보안과 통계, 광고 게재를 위한 것으로 운영자가 개별 방문자를 식별하는 데 쓰지 않습니다.</p>"),
+          "이는 보안과 통계, 광고 게재를 위한 것으로 운영자가 개별 방문자를 식별하는 데 쓰지 않습니다.</p>"
+          "<p>또한 방문 통계 확인을 위해 Google Analytics 4(GA4)를 사용합니다. GA4는 쿠키(<code>_ga</code>)를 통해 "
+          "방문 페이지, 유입 경로, 기기·브라우저 종류, 대략적인 지역 같은 이용 정보를 수집하며 IP 주소는 저장하지 않습니다. "
+          "수집된 통계는 사이트 개선 목적으로만 확인합니다. GA4 수집을 원하지 않으면 "
+          "<a href='https://tools.google.com/dlpage/gaoptout' target='_blank' rel='noopener'>Google 애널리틱스 차단 브라우저 부가기능</a>을 설치하면 됩니다.</p>"),
          ("cookie", "3. 쿠키와 광고",
           "<p>이 사이트는 다크 모드 설정을 브라우저 저장소(localStorage)에만 저장합니다. "
           "Google AdSense와 카카오 애드핏은 광고 게재를 위해 쿠키를 사용할 수 있습니다.</p>"
