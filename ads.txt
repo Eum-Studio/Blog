@@ -1,5 +1,5 @@
 # ads.txt — Google AdSense 퍼블리셔 ID: pub-4659740942773066 (2026-12-13 등록)
-# 주의: 크롤러는 호스트 루트(https://prize7777777.github.io/ads.txt)만 읽는다. 이 파일은 예비용이다.
+# 주의: 크롤러는 호스트 루트(https://eum-studio.github.io/ads.txt)만 읽는다. 이 파일은 예비용이다.
 google.com, pub-4659740942773066, DIRECT, f08c47fec0942fa0
 #
 # 카카오 애드핏은 ads.txt 등록 대상이 아닙니다(카카오 정책 기준).
