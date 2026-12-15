@@ -1,0 +1,1230 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+기준이음 — 정적 정보 블로그 생성기
+
+content/*.md  ->  posts/<slug>.html, category/<cat>.html, index.html, rss.xml, sitemap.xml ...
+사용법:  python3 build.py [--base https://도메인/경로]
+"""
+import os
+import re
+import sys
+import json
+import html
+import hashlib
+import datetime
+import argparse
+from urllib.parse import quote, urlsplit
+
+try:
+    import yaml
+except ImportError:  # pragma: no cover
+    yaml = None
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+CONTENT = os.path.join(ROOT, "content")
+
+BASE_URL = "https://prize7777777.github.io/Blog"
+SITE = "기준이음"
+TAGLINE = "세금·부동산·자격증 제도를 공식 원문으로 확인하는 정보 블로그"
+DESC = ("양도소득세·증여세·취득세, 전세 계약과 갱신요구권, 청약통장, 공인중개사·공인회계사 시험, "
+        "예금자보호와 국민연금까지. 정부·공공기관 공식 원문을 직접 확인해 기준일과 출처를 함께 적는 생활 제도 정보 블로그입니다.")
+AUTHOR = "기준이음 편집팀"
+GITHUB = "https://github.com/Prize7777777"
+REPO_ISSUES = "https://github.com/Prize7777777/Prize7777777.github.io/issues"
+CBT_URL = "https://prize7777777.github.io/Prize/"
+CBT_NAME = "기출이음"
+YOUTUBE_URL = "https://www.youtube.com/channel/UCwHVXyWldxmwQq6mH-HA8TQ"
+YOUTUBE_NAME = "피치"
+HUB_URL = "https://prize7777777.github.io/"
+TODAY = datetime.date(2026, 12, 13)
+
+# Google Analytics 4 — 계정 '이음' · 속성 '이음 통합 웹' · 웹 스트림 '이음 통합' (2026-12-14 개설)
+GA_MEASUREMENT_ID = "G-CE0N0MQ63E"
+GTAG_HEAD = ("<!-- Google tag (gtag.js) -->\n"
+             f'<script async src="https://www.googletagmanager.com/gtag/js?id={GA_MEASUREMENT_ID}"></script>\n'
+             "<script>\n  window.dataLayer = window.dataLayer || [];\n"
+             "  function gtag(){dataLayer.push(arguments);}\n"
+             "  gtag('js', new Date());\n"
+             f"  gtag('config', '{GA_MEASUREMENT_ID}');\n</script>")
+
+# 검색엔진·포털 노출용 기본 키워드 (브랜드명 포함)
+KEYWORDS = "기준이음, 기출이음, 생활 제도 정보, 세금, 부동산, 자격증, 생활금융"
+
+# Google AdSense 퍼블리셔 ID (2026-12-13 사이트 등록)
+ADSENSE_CLIENT = "ca-pub-4659740942773066"
+PUBLISHED = "2026-12-13"
+
+CATEGORIES = [
+    {"slug": "tax", "name": "세금·신고", "short": "세금",
+     "desc": "양도소득세·증여세·취득세처럼 금액이 바로 갈리는 세금 제도를 법 조문과 국세청 안내로 확인합니다."},
+    {"slug": "realestate", "name": "부동산·전세", "short": "부동산",
+     "desc": "전세 계약, 갱신요구권, 대항력과 우선변제, 청약통장까지 계약 전에 확인해야 할 기준을 정리합니다."},
+    {"slug": "cert", "name": "자격증·시험", "short": "자격증",
+     "desc": "공인중개사·공인회계사 등 국가자격 시험의 일정, 과목, 합격 기준을 주관기관 공고로 확인합니다."},
+    {"slug": "money", "name": "생활금융·지원금", "short": "생활금융",
+     "desc": "예금자보호, 국민연금, 근로장려금처럼 매달 통장에 영향을 주는 제도를 숫자로 정리합니다."},
+]
+CAT_BY_SLUG = {c["slug"]: c for c in CATEGORIES}
+
+def wordmark():
+    """브랜드 워드마크 — '이음'에 포인트 컬러·굵기·밑줄 강조(기출이음과 같은 규칙)."""
+    return '<span class="wm-a">기준</span><span class="wm-em">이음</span>'
+
+
+
+# 유튜브 '피치' 쇼츠와 잇는 주제 목록.
+# slug 가 있으면 해당 블로그 글로, 없으면 "곧 정리"로 표시한다(없는 글에 링크하지 않는다).
+SHORTS_TOPICS = [
+    {"label": "연말정산 환급", "slug": None, "note": "13월의 월급, 공제 항목부터"},
+    {"label": "근로장려금 신청", "slug": "근로장려금-2026-신청자격-지급액"},
+    {"label": "전세보증금 지키기", "slug": "전입신고-확정일자-대항력-우선변제"},
+    {"label": "청약통장 1순위", "slug": "청약통장-1순위-소득공제"},
+    {"label": "예금자보호 한도", "slug": "예금자보호-1억-별도한도"},
+    {"label": "소비자 권리·환불", "slug": "온라인-쇼핑-청약철회-7일-제한사유"},
+]
+
+
+# ------------------------------------------------------------------ utilities
+def esc(s):
+    return html.escape(str(s if s is not None else ""), quote=True)
+
+
+def asset_ver(path):
+    full = os.path.join(ROOT, path)
+    if not os.path.exists(full):
+        return "1"
+    with open(full, "rb") as f:
+        return hashlib.md5(f.read()).hexdigest()[:8]
+
+
+def write(path, text):
+    full = os.path.join(ROOT, path)
+    os.makedirs(os.path.dirname(full) or ROOT, exist_ok=True)
+    with open(full, "w", encoding="utf-8") as f:
+        f.write(text)
+    return len(text)
+
+
+def kdate(iso):
+    d = datetime.date.fromisoformat(iso)
+    return f"{d.year}년 {d.month}월 {d.day}일"
+
+
+def kdate_short(iso):
+    d = datetime.date.fromisoformat(iso)
+    return f"{d.year}.{d.month:02d}.{d.day:02d}"
+
+
+def reading_time(html_text):
+    text = re.sub(r"<[^>]+>", "", html_text)
+    text = re.sub(r"\s+", "", text)
+    return max(3, round(len(text) / 480))
+
+
+def plain(text, limit=0):
+    t = re.sub(r"<[^>]+>", "", text)
+    t = html.unescape(t)
+    return t[:limit] if limit else t
+
+
+# ------------------------------------------------------------------ markdown
+def inline(text):
+    codes = []
+
+    def keep_code(m):
+        codes.append(m.group(1))
+        return "\x00C%d\x00" % (len(codes) - 1)
+
+    text = re.sub(r"`([^`\n]+)`", keep_code, text)
+    text = html.escape(text, quote=False)
+
+    def link(m):
+        label, url = m.group(1), m.group(2).replace("&amp;", "&")
+        ext = bool(re.match(r"^https?://", url))
+        attrs = ' target="_blank" rel="noopener"' if ext else ""
+        return '<a href="%s"%s>%s</a>' % (html.escape(url, quote=True), attrs, label)
+
+    text = re.sub(r"\[([^\]\n]+)\]\(([^)\s]+)\)", link, text)
+    text = re.sub(r"\*\*([^*\n]+)\*\*", r"<strong>\1</strong>", text)
+    text = re.sub(r"(?<![\w*<])\*([^*\n<>]+)\*(?![\w*])", r"<em>\1</em>", text)
+
+    for i, c in enumerate(codes):
+        text = text.replace("\x00C%d\x00" % i, "<code>%s</code>" % html.escape(c, quote=False))
+    return text
+
+
+def split_row(line):
+    line = line.strip()
+    if line.startswith("|"):
+        line = line[1:]
+    if line.endswith("|"):
+        line = line[:-1]
+    return [c.strip() for c in line.split("|")]
+
+
+def is_sep(line):
+    return bool(re.match(r"^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$", line.strip()))
+
+
+def markdown(text):
+    """Dependency-free markdown subset: headings, tables, lists, callouts, quotes, code."""
+    lines = text.replace("\r\n", "\n").split("\n")
+    out, toc = [], []
+    i, n = 0, len(lines)
+    sec = [0, 0]
+
+    def flush_para(buf):
+        if buf:
+            out.append("<p>" + inline(" ".join(x.strip() for x in buf)) + "</p>")
+            del buf[:]
+
+    para = []
+    while i < n:
+        line = lines[i]
+        s = line.strip()
+
+        if not s:
+            flush_para(para)
+            i += 1
+            continue
+
+        if s.startswith("```"):
+            flush_para(para)
+            lang = s[3:].strip()
+            i += 1
+            buf = []
+            while i < n and not lines[i].strip().startswith("```"):
+                buf.append(lines[i])
+                i += 1
+            i += 1
+            out.append('<pre class="code" data-lang="%s"><code>%s</code></pre>'
+                       % (esc(lang), html.escape("\n".join(buf), quote=False)))
+            continue
+
+        m = re.match(r"^:::(summary|check|warn|info|law)\s*(.*)$", s)
+        if m:
+            flush_para(para)
+            kind, title = m.group(1), m.group(2).strip()
+            i += 1
+            buf = []
+            while i < n and not lines[i].strip().startswith(":::"):
+                buf.append(lines[i])
+                i += 1
+            i += 1
+            inner = markdown("\n".join(buf))[0]
+            head = '<p class="callout-title">%s</p>' % inline(title) if title else ""
+            out.append('<div class="callout callout-%s">%s%s</div>' % (kind, head, inner))
+            continue
+
+        m = re.match(r"^(#{2,4})\s+(.*)$", s)
+        if m:
+            flush_para(para)
+            level = len(m.group(1))
+            raw = m.group(2).strip()
+            anchor = None
+            am = re.search(r"\s*\{#([a-zA-Z0-9\-_]+)\}$", raw)
+            if am:
+                anchor = am.group(1)
+                raw = raw[: am.start()].strip()
+            if level == 2:
+                sec[0] += 1
+                sec[1] = 0
+                hid = anchor or "sec-%d" % sec[0]
+            else:
+                sec[1] += 1
+                hid = anchor or "sec-%d-%d" % (sec[0], sec[1])
+            if level <= 3:
+                toc.append({"level": level, "id": hid, "text": re.sub(r"[*`]", "", raw)})
+            out.append('<h%d id="%s">%s</h%d>' % (level, hid, inline(raw), level))
+            i += 1
+            continue
+
+        if re.match(r"^(-{3,}|\*{3,})$", s):
+            flush_para(para)
+            out.append("<hr>")
+            i += 1
+            continue
+
+        if s.startswith("|") and i + 1 < n and is_sep(lines[i + 1]):
+            flush_para(para)
+            head = split_row(s)
+            align = []
+            for c in split_row(lines[i + 1]):
+                if c.startswith(":") and c.endswith(":"):
+                    align.append("center")
+                elif c.endswith(":"):
+                    align.append("right")
+                else:
+                    align.append("left")
+            i += 2
+            rows = []
+            while i < n and lines[i].strip().startswith("|"):
+                rows.append(split_row(lines[i]))
+                i += 1
+            th = "".join('<th style="text-align:%s">%s</th>'
+                         % (align[k] if k < len(align) else "left", inline(c)) for k, c in enumerate(head))
+            trs = []
+            for r in rows:
+                cells = []
+                for k, c in enumerate(r):
+                    a = align[k] if k < len(align) else "left"
+                    cells.append('<td style="text-align:%s">%s</td>' % (a, inline(c)))
+                trs.append("<tr>" + "".join(cells) + "</tr>")
+            out.append('<div class="table-wrap" role="region" tabindex="0" aria-label="표"><table class="cols-%d"><thead><tr>'
+                       % len(head) + th + "</tr></thead><tbody>" + "".join(trs) + "</tbody></table></div>")
+            continue
+
+        if s.startswith(">"):
+            flush_para(para)
+            buf = []
+            while i < n and lines[i].strip().startswith(">"):
+                buf.append(lines[i].strip()[1:].strip())
+                i += 1
+            out.append("<blockquote>" + markdown("\n".join(buf))[0] + "</blockquote>")
+            continue
+
+        if re.match(r"^([-*]|\d+\.)\s+", s):
+            flush_para(para)
+            ordered = bool(re.match(r"^\d+\.", s))
+            tag = "ol" if ordered else "ul"
+            items = []
+            base_indent = len(line) - len(line.lstrip())
+            while i < n:
+                cur = lines[i]
+                cs = cur.strip()
+                if not cs:
+                    break
+                indent = len(cur) - len(cur.lstrip())
+                m = re.match(r"^([-*]|\d+\.)\s+(.*)$", cs)
+                if m and indent <= base_indent + 1:
+                    body = m.group(2)
+                    cm = re.match(r"^\[( |x|X)\]\s+(.*)$", body)
+                    if cm and not ordered:
+                        done = cm.group(1).lower() == "x"
+                        items.append('<li class="task%s"><span class="task-box" aria-hidden="true">%s</span><span>%s</span></li>'
+                                     % (" done" if done else "", "✓" if done else "", inline(cm.group(2))))
+                    else:
+                        items.append("<li>" + inline(body) + "</li>")
+                    i += 1
+                elif m and indent > base_indent + 1 and items:
+                    sub = []
+                    while i < n:
+                        c2 = lines[i]
+                        s2 = c2.strip()
+                        if not s2:
+                            break
+                        if len(c2) - len(c2.lstrip()) <= base_indent + 1:
+                            break
+                        sub.append(re.sub(r"^[-*]\s+", "", s2))
+                        i += 1
+                    sub_html = markdown("\n".join("- " + x for x in sub))[0]
+                    items[-1] = items[-1][:-5] + sub_html + "</li>"
+                else:
+                    break
+            out.append("<%s>" % tag + "".join(items) + "</%s>" % tag)
+            continue
+
+        para.append(line)
+        i += 1
+
+    flush_para(para)
+    return "\n".join(out), toc
+
+
+# ------------------------------------------------------------------ content
+def load_posts():
+    posts = []
+    if not os.path.isdir(CONTENT):
+        return posts
+    for name in sorted(os.listdir(CONTENT)):
+        if not name.endswith(".md"):
+            continue
+        with open(os.path.join(CONTENT, name), encoding="utf-8") as f:
+            raw = f.read()
+        m = re.match(r"^---\n(.*?)\n---\n(.*)$", raw, re.S)
+        if not m:
+            raise SystemExit("front matter missing: " + name)
+        if yaml is None:
+            raise SystemExit("PyYAML required")
+        meta = yaml.safe_load(m.group(1))
+        meta["_file"] = name
+        meta.setdefault("date", PUBLISHED)
+        meta.setdefault("updated", meta["date"])
+        meta.setdefault("tags", [])
+        meta.setdefault("faq", [])
+        meta.setdefault("sources", [])
+        meta.setdefault("recommend", [])
+        meta.setdefault("shorts", [])
+        meta.setdefault("featured", False)
+        meta.setdefault("order", 0)
+        meta["_body"] = m.group(2)
+        posts.append(meta)
+    posts.sort(key=lambda p: (p["date"], p.get("order", 0)), reverse=True)
+    return posts
+
+
+# ------------------------------------------------------------------ blocks
+def logo_svg():
+    """기준이음 심볼 — 그라데이션 타일 + 기준서(문서) 라인 + 연결 아크·체크."""
+    return ('<svg class="mark" viewBox="0 0 40 40" width="34" height="34" role="img" aria-label="기준이음 로고">'
+            '<defs>'
+            '<linearGradient id="gnG" x1="2" y1="1" x2="38" y2="39" gradientUnits="userSpaceOnUse">'
+            '<stop offset="0" stop-color="#0f766e"/><stop offset=".52" stop-color="#3b4b9e"/>'
+            '<stop offset="1" stop-color="#2dd4bf"/></linearGradient>'
+            '<linearGradient id="gnPage" x1="9.2" y1="7.6" x2="25.4" y2="27.8" gradientUnits="userSpaceOnUse">'
+            '<stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e4fbf6"/></linearGradient>'
+            '</defs>'
+            '<rect width="40" height="40" rx="11" fill="url(#gnG)"/>'
+            '<rect x="9.2" y="7.6" width="16.2" height="20.2" rx="2.6" fill="url(#gnPage)"/>'
+            '<path d="M12.4 12.4h9.4M12.4 16.8h7M12.4 21.2h8.6" stroke="#0f766e" stroke-width="1.9" '
+            'stroke-linecap="round" opacity=".92"/>'
+            '<path d="M12.4 25.2h4.8" stroke="#3b4b9e" stroke-width="1.9" stroke-linecap="round" opacity=".55"/>'
+            '<path d="M16.6 31.4c6.3 2.2 12.6-1.6 13.9-7.9" fill="none" stroke="#ffffff" stroke-width="2.1" '
+            'stroke-linecap="round" opacity=".88"/>'
+            '<path d="M25.9 27.4l2.2 2.2 4.1-4.5" fill="none" stroke="#ffffff" stroke-width="2.5" '
+            'stroke-linecap="round" stroke-linejoin="round"/>'
+            "</svg>")
+
+
+def header(rel="", active=""):
+    links = ""
+    for c in CATEGORIES:
+        cls = "cat-link is-active" if active == c["slug"] else "cat-link"
+        links += '<a class="%s" href="%scategory/%s.html">%s</a>' % (cls, rel, c["slug"], c["name"])
+    home_cls = "cat-link is-active" if active == "home" else "cat-link"
+    about_cls = "cat-link is-active" if active == "about" else "cat-link"
+    return """<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="site-header">
+  <div class="wrap header-row">
+    <a class="brand" href="%(rel)sindex.html" aria-label="%(site)s 홈">
+      %(logo)s
+      <span class="brand-text"><span class="brand-name">%(wm)s</span><span class="brand-sub">공식 원문으로 확인</span></span>
+    </a>
+    <div class="header-tools">
+      <a class="tool-btn" href="%(rel)ssearch.html" aria-label="글 검색" title="글 검색">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.4"></circle><path d="m16 16 4.2 4.2"></path></svg>
+      </a>
+      <button class="tool-btn" id="themeBtn" type="button" aria-label="다크 모드 전환" aria-pressed="false"></button>
+    </div>
+  </div>
+  <nav class="cat-nav" aria-label="카테고리">
+    <div class="wrap cat-nav-inner">
+      <a class="%(home)s" href="%(rel)sindex.html">홈</a>
+      %(links)s
+      <a class="%(about)s" href="%(rel)sabout.html">소개</a>
+    </div>
+  </nav>
+</header>""" % {"rel": rel, "site": SITE, "wm": wordmark(), "logo": logo_svg(), "links": links,
+               "home": home_cls, "about": about_cls}
+
+
+def footer(rel=""):
+    cats = "".join('<li><a href="%scategory/%s.html">%s</a></li>' % (rel, c["slug"], c["name"]) for c in CATEGORIES)
+    return """<footer class="site-footer">
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <a class="brand brand-sm" href="%(rel)sindex.html">%(logo)s<span class="brand-name">%(wm)s</span></a>
+      <p class="footer-desc">%(tagline)s</p>
+      <p class="footer-fine">모든 글은 정부·공공기관 공식 원문을 확인해 작성하고, 글마다 기준일과 출처를 표시합니다.</p>
+    </div>
+    <div>
+      <h2 class="footer-h">카테고리</h2>
+      <ul class="footer-list">%(cats)s</ul>
+    </div>
+    <div>
+      <h2 class="footer-h">사이트</h2>
+      <ul class="footer-list">
+        <li><a href="%(rel)sabout.html">사이트 소개</a></li>
+        <li><a href="%(rel)seditorial.html">편집·검증 원칙</a></li>
+        <li><a href="%(rel)scontact.html">문의·오류 신고</a></li>
+        <li><a href="%(rel)sprivacy.html">개인정보처리방침</a></li>
+        <li><a href="%(rel)sterms.html">이용약관</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2 class="footer-h">함께 쓰는 사이트</h2>
+      <ul class="footer-list">
+        <li><a href="%(cbt)s" target="_blank" rel="noopener">%(cbtname)s — 공인중개사 기출 CBT</a></li>
+        <li><a href="%(yt)s" target="_blank" rel="noopener">유튜브 ‘%(ytname)s’ 쇼츠</a></li>
+        <li><a href="%(hub)s" target="_blank" rel="noopener">Prize 작업실 (허브)</a></li>
+        <li><a href="%(rel)srss.xml">RSS 구독</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="wrap footer-bottom">
+    <p>© 2026 %(site)s. 정보 제공을 목적으로 하며 법률·세무 자문이 아닙니다.</p>
+    <p>수익 구조: Google AdSense · 카카오 애드핏 · 쿠팡 파트너스(제휴). 자세한 내용은 <a href="%(rel)sterms.html#ads">이용약관</a>에 있습니다.</p>
+  </div>
+</footer>
+<script src="%(rel)sassets/js/site.js?v=%(v1)s" defer></script>
+<script src="%(rel)sassets/js/ads.js?v=%(v2)s" defer></script>""" % {
+        "rel": rel, "site": SITE, "wm": wordmark(), "logo": logo_svg(), "tagline": TAGLINE, "cats": cats,
+        "cbt": CBT_URL, "cbtname": CBT_NAME, "yt": YOUTUBE_URL, "ytname": YOUTUBE_NAME, "hub": HUB_URL,
+        "v1": asset_ver("assets/js/site.js"), "v2": asset_ver("assets/js/ads.js")}
+
+
+def shell(rel, title, desc, body, active="", canonical="", jsonld=None, extra_head="", og_type="website", noindex=False, keywords=None):
+    canonical = canonical or (BASE_URL.rstrip("/") + "/" + (rel and "" or "index.html"))
+    ld = ""
+    if jsonld:
+        blocks = jsonld if isinstance(jsonld, list) else [jsonld]
+        ld = "\n".join('<script type="application/ld+json">%s</script>'
+                       % json.dumps(b, ensure_ascii=False) for b in blocks)
+    robots = '<meta name="robots" content="noindex,follow">' if noindex else '<meta name="robots" content="index,follow,max-image-preview:large">'
+    return """<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>try{var t=localStorage.getItem("gijun.theme.v1");if(!t){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
+<title>%(title)s</title>
+<meta name="description" content="%(desc)s">
+<meta name="keywords" content="%(keywords)s">
+%(robots)s
+<link rel="canonical" href="%(canonical)s">
+<meta property="og:type" content="%(ogtype)s">
+<meta property="og:site_name" content="%(site)s">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:title" content="%(ogtitle)s">
+<meta property="og:description" content="%(desc)s">
+<meta property="og:url" content="%(canonical)s">
+<meta property="og:image" content="%(base)s/assets/img/og-cover.svg">
+<meta name="theme-color" content="#0d2b45">
+<meta name="google-adsense-account" content="%(adclient)s">
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=%(adclient)s" crossorigin="anonymous"></script>
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="%(rel)sassets/favicon.svg">
+<link rel="alternate" type="application/rss+xml" title="%(site)s RSS" href="%(rel)srss.xml">
+<link rel="stylesheet" href="%(rel)sassets/css/style.css?v=%(cssv)s">
+%(extra)s
+%(gtag)s
+%(ld)s
+</head>
+<body>
+%(header)s
+<main id="main">
+%(body)s
+</main>
+%(footer)s
+</body>
+</html>""" % {
+        "title": esc(title), "ogtitle": esc(re.sub(r"\s*\|\s*" + SITE + r"$", "", title)),
+        "desc": esc(desc), "robots": robots, "canonical": esc(canonical),
+        "ogtype": og_type, "site": SITE, "base": BASE_URL.rstrip("/"), "rel": rel,
+        "cssv": asset_ver("assets/css/style.css"), "extra": extra_head, "ld": ld,
+        "gtag": GTAG_HEAD, "keywords": esc(keywords or KEYWORDS),
+        "adclient": ADSENSE_CLIENT,
+        "header": header(rel, active), "body": body, "footer": footer(rel)}
+
+
+def ad_slot(slot, size="auto", rel=""):
+    """광고 슬롯: 높이를 미리 예약해 CLS를 막는다. 실제 채움은 assets/js/ads.js 가 한다."""
+    heights = {"top": "100", "list": "100", "inArticle": "280", "bottom": "280", "articleEnd": "280", "sidebar": "600"}
+    h = heights.get(slot, "100")
+    return ('<aside class="ad-wrap" aria-label="광고 영역">'
+            '<span class="ad-label">광고</span>'
+            '<div class="ad-slot" data-slot="%s" data-size="%s" style="--ad-h:%spx">'
+            '<span class="ad-fallback">광고 영역입니다</span></div></aside>' % (slot, size, h))
+
+
+COUPANG_DISCLOSURE = ("이 포스팅은 쿠팡 파트너스 활동의 일환으로, "
+                      "이에 따른 일정액의 수수료를 제공받습니다.")
+
+
+def coupang_banner(rel="", title="쿠팡 파트너스 추천 상품", disclosure=True):
+    """쿠팡 파트너스 다이나믹 배너(캐러셀, id 1066289). 140px 높이를 예약해 CLS가 없다.
+
+    실제 iframe 주입은 assets/js/ads.js 의 [data-coupang-widget] 처리부가 한다."""
+    disc = ('<p class="affiliate"><span class="affiliate-tag">광고</span>%s</p>' % COUPANG_DISCLOSURE) if disclosure else ""
+    return ('<section class="coupang-widget" aria-labelledby="cw-h">'
+            '<div class="cw-head"><h2 id="cw-h">%s</h2><span class="cw-note">쿠팡 파트너스 · 광고</span></div>'
+            '%s'
+            '<div class="cw-frame" data-coupang-widget data-height="140"></div>'
+            '</section>' % (esc(title), disc))
+
+
+def breadcrumbs(items, rel=""):
+    lis = []
+    for i, (label, href) in enumerate(items):
+        last = i == len(items) - 1
+        if last:
+            lis.append('<li aria-current="page">%s</li>' % esc(label))
+        else:
+            lis.append('<li><a href="%s%s">%s</a></li>' % (rel, href, esc(label)))
+    return '<nav class="breadcrumb" aria-label="현재 위치"><ol>%s</ol></nav>' % "".join(lis)
+
+
+def crumbs_jsonld(items, canonical):
+    elements = []
+    for i, (label, href) in enumerate(items):
+        url = canonical if i == len(items) - 1 else abs_url(href)
+        elements.append({"@type": "ListItem", "position": i + 1, "name": label, "item": url})
+    return {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": elements}
+
+
+def post_url(p):
+    return "posts/%s.html" % p["slug"]
+
+
+def abs_url(path=""):
+    """절대 URL. 한글 슬러그는 퍼센트 인코딩해 sitemap·canonical 표기를 통일한다."""
+    base = BASE_URL.rstrip("/")
+    if not path:
+        return base + "/"
+    return base + "/" + quote(path, safe="/")
+
+
+def site_prefix():
+    """사이트가 놓이는 URL 경로 접두어(예: /blog/)."""
+    p = urlsplit(BASE_URL).path or "/"
+    if not p.endswith("/"):
+        p += "/"
+    return p
+
+
+def cat_url(slug):
+    return "category/%s.html" % slug
+
+
+# ------------------------------------------------------------------ pages
+def post_card(p, rel, featured=False):
+    cat = CAT_BY_SLUG[p["category"]]
+    cls = "card card-featured" if featured else "card"
+    meta = reading_time(markdown(p["_body"])[0])
+    return ('<article class="%(cls)s">'
+            '<a class="card-link" href="%(rel)s%(url)s">'
+            '<span class="tag tag-%(cat)s">%(catname)s</span>'
+            '<h3 class="card-title">%(title)s</h3>'
+            '<p class="card-desc">%(desc)s</p>'
+            '<span class="card-meta">%(date)s · %(read)d분</span>'
+            "</a></article>") % {
+        "cls": cls, "rel": rel, "url": post_url(p), "cat": p["category"], "catname": cat["name"],
+        "title": esc(p["title"]), "desc": esc(p["description"]), "date": kdate_short(p["date"]),
+        "read": meta}
+
+
+def shorts_section(p):
+    """글별 쇼츠 연결 카드.
+
+    front matter의 `shorts:`(ep·title·url·note)가 있으면 해당 쇼츠를 제목과 직접 링크
+    (https://youtube.com/shorts/{id})로 보여 주고, 없으면 채널 안내 카드만 둔다.
+    """
+    items = p.get("shorts") or []
+    if not items:
+        return ("<section class=\"cross-card shorts-cta\">\n"
+                "  <p class=\"cross-kicker\">유튜브 · %s 쇼츠</p>\n"
+                "  <h2>이 주제를 짧게 보고 싶다면</h2>\n"
+                "  <p>%s 채널에서 생활 정보를 1분 쇼츠로 올립니다. 쇼츠로 먼저 본 주제는 이 글처럼 표·계산 예시·공식 출처까지 붙여 다시 정리합니다.</p>\n"
+                "  <a class=\"btn\" href=\"%s\" target=\"_blank\" rel=\"noopener\">%s 채널 열기</a>\n"
+                "</section>" % (YOUTUBE_NAME, YOUTUBE_NAME, YOUTUBE_URL, YOUTUBE_NAME))
+    lis = []
+    for s in items:
+        note = '<span class="sv-note">%s</span>' % esc(s["note"]) if s.get("note") else ""
+        try:
+            ep = int(s.get("ep") or 0)
+        except (TypeError, ValueError):
+            ep = 0
+        badge = "EP.%02d" % ep if ep else "쇼츠"
+        lis.append('<li><a class="sv-link" href="%s" target="_blank" rel="noopener">'
+                   '<span class="sv-ep">%s</span>'
+                   '<span class="sv-title">%s</span>%s'
+                   '<span class="sv-go">유튜브에서 보기</span></a></li>'
+                   % (esc(s.get("url", "")), badge, esc(s.get("title", "")), note))
+    return ('<section class="cross-card shorts-cta shorts-videos" aria-labelledby="shorts-h">\n'
+            '  <p class="cross-kicker">유튜브 · %s 쇼츠</p>\n'
+            '  <h2 id="shorts-h">이 글을 쇼츠로 먼저 보기</h2>\n'
+            '  <ul class="sv-list">%s</ul>\n'
+            '  <p class="sv-channel">쇼츠에서 조건을 빠르게 보고, 이 글에서 표·계산 예시·공식 출처까지 확인하세요. '
+            '<a href="%s" target="_blank" rel="noopener">%s 채널 열기</a></p>\n'
+            '</section>' % (YOUTUBE_NAME, "".join(lis), YOUTUBE_URL, YOUTUBE_NAME))
+
+
+def build_index(posts):
+    featured = [p for p in posts if p.get("featured")] or posts[:3]
+    featured = featured[:3]
+    rest = [p for p in posts if p not in featured]
+    cards = "".join(post_card(p, "", featured=True) for p in featured)
+    rows = "".join(
+        '<li class="post-row" data-cat="%s"><a href="%s">'
+        '<span class="row-cat tag-%s">%s</span>'
+        '<span class="row-main"><span class="row-title">%s</span><span class="row-desc">%s</span></span>'
+        '<span class="row-date">%s</span></a></li>'
+        % (p["category"], post_url(p), p["category"], CAT_BY_SLUG[p["category"]]["short"], esc(p["title"]),
+           esc(p["description"]), kdate_short(p["date"])) for p in rest)
+
+    filters = '<button type="button" class="filter is-active" data-filter="all" aria-pressed="true">전체</button>' + "".join(
+        '<button type="button" class="filter" data-filter="%s" aria-pressed="false">%s</button>'
+        % (c["slug"], c["short"]) for c in CATEGORIES)
+
+    chips = "".join('<a class="chip" href="%s">%s <span>%d</span></a>'
+                    % (cat_url(c["slug"]), c["name"], len([p for p in posts if p["category"] == c["slug"]]))
+                    for c in CATEGORIES)
+
+    by_slug = {p["slug"]: p for p in posts}
+    short_items = []
+    for t in SHORTS_TOPICS:
+        if t.get("slug") and t["slug"] in by_slug:
+            short_items.append('<li><a href="%s">%s</a><span>블로그 글</span></li>'
+                               % (post_url(by_slug[t["slug"]]), esc(t["label"])))
+        else:
+            short_items.append('<li class="soon" title="%s"><span class="shorts-label">%s</span><span>곧 정리</span></li>'
+                               % (esc(t.get("note", "")), esc(t["label"])))
+    shorts_chips = "".join(short_items)
+
+    body = """<section class="hero">
+  <div class="wrap hero-inner">
+    <p class="eyebrow">생활 제도 정보 · 공식 원문 대조</p>
+    <h1 class="hero-title">돈이 걸린 제도는,<br class="br-m"> 원문으로 확인합니다</h1>
+    <p class="hero-desc">%(desc)s</p>
+    <form class="hero-search" action="search.html" method="get" role="search">
+      <label class="sr-only" for="q0">검색어</label>
+      <input id="q0" name="q" type="search" placeholder="양도소득세, 전세, 청약통장…" autocomplete="off">
+      <button type="submit">검색</button>
+    </form>
+    <dl class="hero-stats">
+      <div><dt>정리한 글</dt><dd>%(n)d편</dd></div>
+      <div><dt>확인한 공식 출처</dt><dd>%(src)d곳</dd></div>
+      <div><dt>최근 기준일</dt><dd>%(today)s</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="wrap section">
+  <div class="section-head">
+    <h2>먼저 읽을 글</h2>
+    <p>계약·신고 전에 실제로 확인해야 하는 것들</p>
+  </div>
+  <div class="card-grid">%(cards)s</div>
+</section>
+
+%(ad)s
+
+<section class="wrap section">
+  <div class="section-head">
+    <h2>최신 글</h2>
+    <a class="more" href="search.html">전체 글 보기</a>
+  </div>
+  <div class="filters" role="group" aria-label="카테고리 필터">%(filters)s</div>
+  <ul class="post-list" id="postList">%(rows)s</ul>
+  <p class="empty" id="filterEmpty" hidden>이 카테고리의 글을 준비 중입니다.</p>
+</section>
+
+<section class="wrap section">
+  <div class="section-head"><h2>카테고리</h2></div>
+  <div class="chips">%(chips)s</div>
+</section>
+
+<section class="wrap section">
+  <div class="pillars">
+    <div class="pillar"><h3>공식 원문만 1차 확인</h3><p>국세청, 국가법령정보센터, 금융위원회, 금융감독원, 한국산업인력공단, 예금보험공사, 국민연금공단의 안내와 조문을 직접 확인합니다. 블로그 글을 옮겨 쓰지 않습니다.</p></div>
+    <div class="pillar"><h3>기준일을 함께 적습니다</h3><p>세율과 기한은 바뀝니다. 모든 글 아래에 자료별 확인일을 적어, 독자가 지금도 유효한지 스스로 판단할 수 있게 합니다.</p></div>
+    <div class="pillar"><h3>계산과 체크리스트로</h3><p>조문만 나열하지 않고 표, 계산 예시, 신청 순서, 놓치기 쉬운 함정까지 함께 정리합니다.</p></div>
+  </div>
+</section>
+
+<section class="wrap section cross">
+  <div class="cross-grid">
+    <div class="cross-card">
+      <p class="cross-kicker">함께 쓰는 사이트 · %(cbtname)s</p>
+      <h2>공인중개사 기출문제, 무료로 풀어보세요</h2>
+      <p>제35·36·37회 1차 기출 240문항을 시험 모드·학습 모드·오답노트로 제공합니다. 부동산·민법 해설은 이 블로그의 부동산 글과 같은 기준으로 검증했습니다.</p>
+      <a class="btn" href="%(cbt)s" target="_blank" rel="noopener">%(cbtname)s 열기</a>
+    </div>
+    <div class="cross-card">
+      <p class="cross-kicker">유튜브 · %(ytname)s 쇼츠</p>
+      <h2>1분 쇼츠로 먼저 보고, 여기서 자세히</h2>
+      <p>매일 생활 정보 쇼츠를 올립니다. 쇼츠에서 다룬 주제는 이 블로그에서 표·계산·공식 출처까지 붙여 다시 정리합니다.</p>
+      <a class="btn" href="%(yt)s" target="_blank" rel="noopener">%(ytname)s 채널 열기</a>
+    </div>
+  </div>
+  <div class="shorts-index">
+    <h2>쇼츠에서 이어지는 주제</h2>
+    <p class="shorts-lead">쇼츠로 먼저 다룬 주제를 글로 확인하세요. 정리된 글에는 표·계산 예시·공식 출처가 함께 있습니다.</p>
+    <ul class="shorts-list">%(shorts)s</ul>
+  </div>
+</section>
+
+<div class="wrap section">%(cw)s</div>""" % {
+        "desc": DESC, "n": len(posts),
+        "src": len({s.get("org") for p in posts for s in p["sources"] if s.get("org")}) or 1,
+        "today": kdate_short(TODAY.isoformat()), "cards": cards,
+        "ad": ad_slot("list", "320x100"), "rows": rows, "chips": chips, "cbt": CBT_URL,
+        "cbtname": CBT_NAME, "yt": YOUTUBE_URL, "ytname": YOUTUBE_NAME, "shorts": shorts_chips,
+        "cw": coupang_banner(""),
+        "filters": filters}
+
+    jsonld = [
+        {"@context": "https://schema.org", "@type": "WebSite", "name": SITE, "alternateName": ["Gijuneum", "Gijuneum Blog"],
+         "url": BASE_URL.rstrip("/") + "/", "description": DESC, "inLanguage": "ko-KR",
+         "publisher": {"@type": "Organization", "name": SITE, "url": BASE_URL.rstrip("/") + "/"},
+         "potentialAction": {"@type": "SearchAction",
+                             "target": {"@type": "EntryPoint", "urlTemplate": BASE_URL.rstrip("/") + "/search.html?q={search_term_string}"},
+                             "query-input": "required name=search_term_string"}},
+        {"@context": "https://schema.org", "@type": "Organization", "name": SITE,
+         "url": BASE_URL.rstrip("/") + "/", "logo": BASE_URL.rstrip("/") + "/assets/favicon.svg",
+         "sameAs": [GITHUB, YOUTUBE_URL, CBT_URL]},
+    ]
+    title = "%s — %s" % (SITE, TAGLINE)
+    return shell("", title, DESC, body, active="home", canonical=abs_url("index.html"), jsonld=jsonld)
+
+
+def build_category(posts, cat):
+    items = [p for p in posts if p["category"] == cat["slug"]]
+    cards = "".join(post_card(p, "../") for p in items) or '<p class="empty">아직 글이 없습니다.</p>'
+    others = "".join('<a class="chip" href="%s.html">%s</a>' % (c["slug"], c["name"])
+                     for c in CATEGORIES if c["slug"] != cat["slug"])
+    body = """<div class="wrap">
+%(crumbs)s
+<section class="section-tight">
+  <p class="eyebrow">카테고리</p>
+  <h1 class="page-title">%(name)s</h1>
+  <p class="page-desc">%(desc)s</p>
+</section>
+%(ad)s
+<section class="section"><div class="card-grid">%(cards)s</div></section>
+<section class="section"><h2 class="sub-h">다른 카테고리</h2><div class="chips">%(others)s</div></section>
+</div>""" % {
+        "crumbs": breadcrumbs([("홈", "index.html"), (cat["name"], None)], "../"),
+        "name": cat["name"], "desc": cat["desc"], "cards": cards, "others": others,
+        "ad": ad_slot("list", "320x100", "../")}
+    title = "%s 글 | %s" % (cat["name"], SITE)
+    desc = cat["desc"]
+    canonical = abs_url(cat_url(cat["slug"]))
+    jsonld = crumbs_jsonld([("홈", "index.html"), (cat["name"], cat_url(cat["slug"]))], canonical)
+    return shell("../", title, desc, body, active=cat["slug"], canonical=canonical, jsonld=jsonld,
+                 keywords="%s, %s" % (SITE, cat["name"]))
+
+
+def insert_ads(content):
+    """상단(첫 문단 뒤) · 본문 중간(3번째 h2 앞) 광고를 본문에 배치."""
+    top_ad = ad_slot("inArticle", "responsive", "../")
+    p_pos = content.find("</p>")
+    c_pos = content.find('<div class="callout')
+    if c_pos != -1 and (p_pos == -1 or p_pos > c_pos):
+        content = content[:c_pos] + top_ad + content[c_pos:]
+    elif p_pos != -1:
+        content = content[: p_pos + 4] + top_ad + content[p_pos + 4:]
+    else:
+        content = top_ad + content
+    idx = [m.start() for m in re.finditer(r"<h2 ", content)]
+    if len(idx) >= 3:
+        content = content[: idx[2]] + ad_slot("bottom", "responsive", "../") + content[idx[2]:]
+    return content
+
+
+def build_post(posts, p):
+    cat = CAT_BY_SLUG[p["category"]]
+    content, toc = markdown(p["_body"])
+    content = insert_ads(content)
+
+    toc_html = ""
+    if len(toc) >= 3:
+        items = "".join('<li class="toc-%s"><a href="#%s">%s</a></li>' % (t["level"], t["id"], esc(t["text"]))
+                        for t in toc)
+        toc_html = """<aside class="toc-col" aria-label="목차">
+  <details class="toc" open>
+    <summary>목차</summary>
+    <ol>%(items)s</ol>
+  </details>
+  <div class="toc-cta">
+    <p>이 글이 도움이 됐나요?</p>
+    <a href="%(rel)scontact.html">오류·정정 제보</a>
+  </div>
+</aside>""" % {"items": items, "rel": "../"}
+
+    faq_html = ""
+    if p["faq"]:
+        qa = "".join('<div class="faq-item"><h3>%s</h3><p>%s</p></div>'
+                     % (inline(f["q"]), inline(f["a"])) for f in p["faq"])
+        faq_html = '<section class="faq" aria-labelledby="faq-h"><h2 id="faq-h">자주 묻는 질문</h2>%s</section>' % qa
+
+    src_html = ""
+    if p["sources"]:
+        rows = "".join(
+            "<tr><td>%s</td><td>%s</td><td>%s</td></tr>"
+            % (esc(s.get("label", "")),
+               '<a href="%s" target="_blank" rel="noopener">원문</a>' % esc(s["url"]) if s.get("url") else "—",
+               esc(s.get("checked", p["updated"])))
+            for s in p["sources"])
+        src_html = """<section class="sources" aria-labelledby="src-h">
+  <h2 id="src-h">출처와 확인 기준</h2>
+  <p class="sources-note">아래 자료를 직접 확인해 작성했습니다. 법령·제도는 이후 바뀔 수 있으므로, 실제 신고·계약 전에는 원문을 다시 확인하세요.</p>
+  <div class="table-wrap" role="region" tabindex="0" aria-label="출처 표"><table><thead><tr><th>자료</th><th>원문</th><th>확인일</th></tr></thead><tbody>%s</tbody></table></div>
+</section>""" % rows
+
+    related = [x for x in posts if x["category"] == p["category"] and x["slug"] != p["slug"]][:3]
+    if len(related) < 3:
+        related += [x for x in posts if x["slug"] != p["slug"] and x not in related][: 3 - len(related)]
+    rel_html = "".join(post_card(x, "../") for x in related)
+
+    ad_end = ad_slot("articleEnd", "responsive", "../")
+
+    shorts_html = shorts_section(p)
+
+    rec_html = ""
+    if p["recommend"]:
+        cards = []
+        for r in p["recommend"]:
+            link = r.get("url") or ("https://www.coupang.com/np/search?q=" + quote(r.get("query", r["title"])))
+            host = re.sub(r"^https?://", "", link).split("/")[0]
+            cards.append(
+                '<li class="rec-card"><a href="%s" target="_blank" rel="sponsored nofollow noopener">'
+                '<span class="rec-title">%s</span><span class="rec-note">%s</span>'
+                '<span class="rec-host">%s</span>'
+                '<span class="rec-go">쿠팡에서 보기</span></a></li>'
+                % (esc(link), esc(r["title"]), esc(r.get("note", "")), esc(host)))
+        rec_html = """<section class="recommend" aria-labelledby="rec-h">
+  <h2 id="rec-h">이 글과 함께 보면 좋은 것</h2>
+  <p class="affiliate"><span class="affiliate-tag">광고</span>이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>
+  <ul class="rec-list">%s</ul>
+</section>""" % "".join(cards)
+
+    url = post_url(p)
+    crumbs = [("홈", "index.html"), (cat["name"], cat_url(cat["slug"])), (p["title"], url)]
+    body = """<div class="wrap">
+%(crumbs)s
+<div class="post-layout">
+  <article class="post">
+    <header class="post-head">
+      <a class="tag tag-%(cat)s" href="%(rel)s%(caturl)s">%(catname)s</a>
+      <h1 class="post-title">%(title)s</h1>
+      <p class="post-desc">%(desc)s</p>
+      <div class="post-meta">
+        <span>%(author)s</span>
+        <span>발행 %(date)s</span>
+        <span>최종 확인 <strong>%(updated)s</strong></span>
+        <span>약 %(read)d분</span>
+      </div>
+    </header>
+    <div class="post-body">
+%(content)s
+    </div>
+%(shorts)s
+%(rec)s
+%(cw)s
+%(faq)s
+%(src)s
+%(adEnd)s
+    <footer class="post-foot">
+      <p class="disclaimer"><strong>안내</strong> 이 글은 공식 자료를 정리한 정보이며 법률·세무 자문이 아닙니다. 개별 사안은 국세청(126), 한국산업인력공단, 금융감독원 등 해당 기관이나 전문가에게 확인하세요.</p>
+      <p class="fix">내용이 달라졌거나 잘못된 부분이 있으면 <a href="%(rel)scontact.html">오류 신고</a>로 알려주세요. 확인 후 기준일과 함께 고칩니다.</p>
+    </footer>
+  </article>
+  %(toc)s
+</div>
+<section class="section"><div class="section-head"><h2>같은 카테고리 글</h2></div><div class="card-grid">%(related)s</div></section>
+</div>""" % {
+        "crumbs": breadcrumbs(crumbs, "../"), "cat": p["category"], "caturl": cat_url(cat["slug"]),
+        "catname": cat["name"], "rel": "../", "title": esc(p["title"]), "desc": esc(p["description"]),
+        "author": esc(AUTHOR), "date": kdate_short(p["date"]), "updated": kdate_short(p["updated"]),
+        "read": reading_time(content), "content": content, "toc": toc_html, "faq": faq_html,
+        "src": src_html, "related": rel_html, "rec": rec_html, "shorts": shorts_html, "adEnd": ad_end,
+        "cw": coupang_banner("../", disclosure=not p["recommend"])}
+
+    canonical = abs_url(url)
+    jsonld = [
+        {"@context": "https://schema.org", "@type": "Article",
+         "headline": p["title"], "description": p["description"],
+         "datePublished": p["date"] + "T09:00:00+09:00",
+         "dateModified": p["updated"] + "T09:00:00+09:00",
+         "inLanguage": "ko-KR",
+         "mainEntityOfPage": {"@type": "WebPage", "@id": canonical},
+         "author": {"@type": "Organization", "name": AUTHOR, "url": abs_url("about.html")},
+         "publisher": {"@type": "Organization", "name": SITE,
+                       "logo": {"@type": "ImageObject", "url": abs_url("assets/favicon.svg")}},
+         "image": [abs_url("assets/img/og-cover.svg")],
+         "articleSection": cat["name"], "keywords": ", ".join(p["tags"]) or p["title"]},
+        crumbs_jsonld(crumbs, canonical),
+    ]
+    if p["faq"]:
+        jsonld.append({"@context": "https://schema.org", "@type": "FAQPage",
+                       "mainEntity": [{"@type": "Question", "name": plain(f["q"]),
+                                       "acceptedAnswer": {"@type": "Answer", "text": plain(f["a"])}}
+                                      for f in p["faq"]]})
+    return shell("../", "%s | %s" % (p["title"], SITE), p["description"], body,
+                 active=p["category"], canonical=canonical, jsonld=jsonld, og_type="article",
+                 keywords=", ".join([SITE] + list(p["tags"])))
+
+
+# ------------------------------------------------------------------ static pages
+def static_page(rel, slug, title, h1, lead, sections, active="", noindex=False):
+    body = ['<div class="wrap page">', breadcrumbs([("홈", "index.html"), (h1, None)], rel)]
+    body.append('<header class="page-head"><h1 class="page-title">%s</h1><p class="page-desc">%s</p>' % (esc(h1), esc(lead)))
+    body.append('<p class="page-updated">기준일 %s</p></header>' % kdate_short(TODAY.isoformat()))
+    for sid, h2, html_body in sections:
+        body.append('<section class="page-sec"><h2 id="%s">%s</h2>%s</section>' % (sid, esc(h2), html_body))
+    body.append("</div>")
+    canonical = abs_url(slug)
+    jsonld = crumbs_jsonld([("홈", "index.html"), (h1, slug)], canonical)
+    return shell(rel, "%s | %s" % (title, SITE), lead, "\n".join(body), active=active,
+                 canonical=canonical, jsonld=jsonld, noindex=noindex)
+
+
+def build_static(posts):
+    out = {}
+
+    out["about.html"] = static_page("", "about.html", "사이트 소개", "사이트 소개",
+        "기준이음은 생활 속 돈이 걸린 제도를 공식 원문으로 확인해 정리하는 정보 블로그입니다.",
+        [("what", "무엇을 하는 곳인가요",
+          "<p>세금 신고, 전세 계약, 청약, 자격시험, 예금자보호처럼 <strong>숫자와 기한이 명확한 제도</strong>를 다룹니다. "
+          "검색으로 찾은 블로그 글을 옮겨 적는 대신, 국세청·국가법령정보센터·금융위원회·한국산업인력공단·예금보험공사·국민연금공단의 "
+          "공식 안내와 조문을 직접 확인해 작성합니다.</p>"
+          "<p>모든 글에는 <strong>자료별 확인일</strong>이 붙습니다. 세율과 기한은 바뀌기 때문에, 언제 기준인지 밝히는 것이 "
+          "정보의 절반이라고 생각합니다.</p>"),
+         ("why", "왜 이렇게 쓰나요",
+          "<p>돈이 걸린 정보에서 가장 위험한 것은 틀린 금액입니다. 1%의 세율 차이, 하루의 신고 기한 차이가 실제 부담을 바꿉니다. "
+          "그래서 표와 계산 예시를 넣고, 판단이 갈리는 부분은 단정하지 않고 확인 경로를 함께 적습니다.</p>"
+          "<ul><li>법령은 국가법령정보센터의 <strong>시행일</strong>까지 확인합니다.</li>"
+          "<li>금액은 기관의 최신 안내문 기준으로 적고, 확인일을 표시합니다.</li>"
+          "<li>외부 글의 문장을 복제하지 않습니다. 인용이 필요하면 출처와 링크를 붙입니다.</li></ul>"),
+         ("who", "누가 운영하나요",
+          "<p>개인이 운영하는 정보 사이트입니다. 회계·세무 학습과 자격시험 준비 과정에서 쌓은 자료를 바탕으로, "
+          "공인회계사·공인중개사 등 자격시험 정보와 생활 세금·부동산 제도를 정리합니다.</p>"
+          "<p>같은 운영자가 공인중개사 기출문제 CBT 사이트 <a href=\"%s\" target=\"_blank\" rel=\"noopener\"><strong>기출이음</strong></a>과 "
+          "유튜브 채널 <a href=\"%s\" target=\"_blank\" rel=\"noopener\"><strong>피치</strong></a>를 함께 운영합니다. "
+          "세 곳 모두 공식 원문을 먼저 확인하고 기준일을 적는 같은 기준으로 씁니다.</p>" % (CBT_URL, YOUTUBE_URL)),
+         ("channel", "유튜브 채널 ‘피치’와의 연결",
+          "<p>피치 채널은 생활 정보를 1분 쇼츠로 매일 올립니다. 쇼츠 한 편에는 주제 하나만 담기므로 조건과 예외를 모두 담기 어렵습니다. "
+          "그래서 쇼츠에서 다룬 주제는 이 블로그에 표·계산 예시·공식 출처와 함께 정리하고, 글에서 다시 채널로 돌아갈 수 있게 서로 연결합니다.</p>"
+          "<p>앞으로 연말정산, 생활금융, 소비자 권리(청약철회·환불)처럼 돈이 걸린 주제를 쇼츠와 글로 나누어 다룰 예정입니다. "
+          "<a href=\"%s\" target=\"_blank\" rel=\"noopener\">피치 채널 보기</a></p>" % YOUTUBE_URL),
+         ("money", "수익 구조",
+          "<p>서버 비용은 GitHub Pages 무료 호스팅으로 0원입니다. 수익은 ① Google AdSense, ② 카카오 애드핏, "
+          "③ 쿠팡 파트너스 제휴 링크에서 발생합니다. 광고는 본문을 가리지 않도록 슬롯 높이를 미리 예약해 배치하고, "
+          "오클릭을 유도하는 위치에는 두지 않습니다.</p>"
+          "<p>제휴 링크가 있는 글에는 <strong>“이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.”</strong>"
+          " 문구를 자동으로 표시합니다. 광고·제휴 여부가 글의 결론을 바꾸지 않습니다.</p>"),
+         ("contact", "연락",
+          "<p>오류 신고와 제안은 <a href=\"contact.html\">문의 페이지</a>의 GitHub 이슈로 받습니다. "
+          "가짜 이메일 주소를 만들지 않기 위해, 실제로 확인되는 공개 채널만 안내합니다.</p>")])
+
+    out["editorial.html"] = static_page("", "editorial.html", "편집·검증 원칙", "편집·검증 원칙",
+        "어떤 자료를 어떤 순서로 확인하는지 공개합니다. 독자가 이 글을 믿을지 스스로 판단할 수 있어야 합니다.",
+        [("order", "확인 순서",
+          "<ol><li><strong>법령</strong> — 국가법령정보센터에서 조문과 시행일을 확인합니다. 개정 전후가 다르면 양쪽을 비교합니다.</li>"
+          "<li><strong>주관 기관 안내</strong> — 국세청, 금융위원회, 금융감독원, 한국산업인력공단(Q-Net), 예금보험공사, 국민연금공단의 최신 안내를 봅니다.</li>"
+          "<li><strong>계산 검산</strong> — 표의 금액은 직접 계산해 예시와 맞는지 확인합니다.</li>"
+          "<li><strong>기준일 표기</strong> — 자료마다 확인일을 적고, 본문 첫머리에 최종 확인일을 표시합니다.</li></ol>"),
+         ("rules", "지키는 선",
+          "<ul><li>다른 블로그·카페·유튜브의 문장을 복제하지 않습니다.</li>"
+          "<li>확인하지 못한 숫자는 쓰지 않습니다. 불확실하면 “공고문에서 확인”이라고 적습니다.</li>"
+          "<li>법률·세무 자문으로 오해될 표현을 쓰지 않습니다.</li>"
+          "<li>광고·제휴 링크는 본문과 구분하고 대가성 문구를 붙입니다.</li>"
+          "<li>정정이 필요하면 글의 기준일을 올리고, 바뀐 내용을 본문에 반영합니다.</li></ul>"),
+         ("shorts", "쇼츠와 블로그의 역할",
+          "<p>유튜브 ‘피치’ 쇼츠와 이 블로그는 같은 기준을 씁니다. 쇼츠는 한 주제를 1분 안에 보여 주고, 블로그는 같은 주제의 조건·예외·계산·출처를 글로 남깁니다.</p>"
+          "<ul><li>쇼츠에 쓴 숫자도 공식 원문과 대조한 값만 씁니다.</li>"
+          "<li>쇼츠에 담지 못한 조건과 예외는 블로그 글에서 보완합니다.</li>"
+          "<li>제도가 바뀌면 글의 기준일을 올리고, 쇼츠와 어긋난 부분은 글이 기준입니다.</li></ul>"),
+         ("ai", "자동화 도구 사용",
+          "<p>자료 수집과 초안 정리에 자동화 도구를 사용합니다. 다만 <strong>수치·기한·조문 인용은 사람이 원문과 대조</strong>하는 절차를 거칩니다. "
+          "기계가 만든 문장을 그대로 올리지 않는다는 뜻이며, 잘못이 발견되면 같은 절차로 고칩니다.</p>"),
+         ("fix", "정정 요청",
+          "<p>틀린 내용을 발견하면 <a href=\"contact.html\">문의·오류 신고</a>로 알려주세요. 근거 자료 링크를 함께 주시면 더 빠릅니다.</p>")])
+
+    out["contact.html"] = static_page("", "contact.html", "문의·오류 신고", "문의·오류 신고",
+        "가짜 이메일 대신 실제로 열리는 GitHub 이슈로 받습니다.",
+        [("issue", "GitHub 이슈로 남기기",
+          "<p>아래 버튼을 누르면 저장소 이슈 작성 화면이 열립니다. 제목에 글 이름을, 본문에 ① 어떤 부분이 ② 어떻게 다른지 ③ 근거 자료 링크를 적어 주세요.</p>"
+          "<p><a class=\"btn\" href=\"%s\" target=\"_blank\" rel=\"noopener\">오류 신고 이슈 작성</a></p>"
+          "<p class=\"muted\">GitHub 계정이 없어도 이슈 화면은 열람할 수 있습니다. 작성이 어려우면 사이트의 다른 공개 채널을 통해 알려주세요.</p>" % REPO_ISSUES),
+         ("what", "이런 내용을 받습니다",
+          "<ul><li>법령·세율·기한이 바뀐 경우(가능하면 공고·보도자료 링크)</li>"
+          "<li>계산 예시의 오류</li><li>깨진 링크</li><li>광고가 본문을 가리는 등 읽기 불편한 화면</li></ul>"),
+         ("time", "처리",
+          "<p>확인 후 반영하거나, 반영하지 못하는 경우 이유를 답글로 남깁니다. 정정 시 글의 ‘최종 확인’ 날짜를 올립니다.</p>"),
+         ("ads", "광고·제휴 문의",
+          "<p>현재 직접 광고 판매는 하지 않습니다. 광고는 Google AdSense와 카카오 애드핏을 통해 자동으로 게재됩니다.</p>")])
+
+    out["privacy.html"] = static_page("", "privacy.html", "개인정보처리방침", "개인정보처리방침",
+        "이 사이트가 어떤 정보를 처리하고, 광고 사업자가 무엇을 하는지 정리했습니다.",
+        [("collect", "1. 직접 수집하는 정보",
+          "<p>이 사이트는 회원가입과 로그인이 없습니다. 이름·전화번호·주민등록번호 같은 개인정보를 입력받는 폼도 없습니다. "
+          "검색어는 서버로 전송되지 않고 브라우저 안에서만 처리됩니다.</p>"),
+         ("auto", "2. 자동으로 남는 정보",
+          "<p>호스팅(GitHub Pages)과 광고 사업자는 접속 기록(IP, 브라우저 종류, 방문 페이지, 시각)을 처리할 수 있습니다. "
+          "이는 보안과 통계, 광고 게재를 위한 것으로 운영자가 개별 방문자를 식별하는 데 쓰지 않습니다.</p>"
+          "<p>또한 방문 통계 확인을 위해 Google Analytics 4(GA4)를 사용합니다. GA4는 쿠키(<code>_ga</code>)를 통해 "
+          "방문 페이지, 유입 경로, 기기·브라우저 종류, 대략적인 지역 같은 이용 정보를 수집하며 IP 주소는 저장하지 않습니다. "
+          "수집된 통계는 사이트 개선 목적으로만 확인합니다. GA4 수집을 원하지 않으면 "
+          "<a href='https://tools.google.com/dlpage/gaoptout' target='_blank' rel='noopener'>Google 애널리틱스 차단 브라우저 부가기능</a>을 설치하면 됩니다.</p>"),
+         ("cookie", "3. 쿠키와 광고",
+          "<p>이 사이트는 다크 모드 설정을 브라우저 저장소(localStorage)에만 저장합니다. "
+          "Google AdSense와 카카오 애드핏은 광고 게재를 위해 쿠키를 사용할 수 있습니다.</p>"
+          "<ul><li>Google: <a href=\"https://policies.google.com/technologies/ads?hl=ko\" target=\"_blank\" rel=\"noopener\">광고 기술 및 쿠키 안내</a>, "
+          "<a href=\"https://adssettings.google.com/\" target=\"_blank\" rel=\"noopener\">맞춤 광고 설정</a></li>"
+          "<li>카카오 애드핏: <a href=\"https://adfit.kakao.com/web/html/use_kakao.html\" target=\"_blank\" rel=\"noopener\">운영정책</a></li></ul>"
+          "<p>맞춤형 광고를 원하지 않으면 위 설정에서 끌 수 있습니다. 쿠키를 차단해도 글은 정상적으로 읽을 수 있습니다.</p>"),
+         ("third", "4. 제3자 제공",
+          "<p>운영자가 별도로 개인정보를 제3자에게 제공하거나 판매하지 않습니다. 광고·호스팅 사업자의 처리는 각 사업자의 정책을 따릅니다.</p>"),
+         ("rights", "5. 이용자의 권리",
+          "<p>브라우저 설정에서 쿠키와 저장소를 삭제할 수 있습니다. 오류 신고 과정에서 자발적으로 남긴 GitHub 계정 정보는 GitHub 정책에 따라 처리됩니다.</p>"),
+         ("change", "6. 변경과 문의",
+          "<p>방침이 바뀌면 이 페이지의 기준일을 올립니다. 문의는 <a href=\"contact.html\">문의 페이지</a>를 이용하세요.</p>")])
+
+    out["terms.html"] = static_page("", "terms.html", "이용약관", "이용약관",
+        "정보의 성격, 저작권, 광고·제휴 고지를 정리했습니다.",
+        [("use", "1. 목적과 범위",
+          "<p>이 사이트의 글은 일반적인 정보 제공을 목적으로 합니다. 세무·법률·투자 자문이 아니며, 개별 상황에 대한 결론을 대신하지 않습니다. "
+          "신고·계약·투자 전에는 반드시 해당 기관의 최신 안내와 원문을 확인하세요.</p>"),
+         ("accuracy", "2. 정확성과 기준일",
+          "<p>작성 시점에 확인한 공식 자료를 기준으로 정확하게 적으려 노력하지만, 법령·제도·금액은 이후 바뀔 수 있습니다. "
+          "각 글의 ‘최종 확인’ 날짜를 확인하고, 중요한 결정 전에는 원문을 다시 확인해야 합니다.</p>"),
+         ("copyright", "3. 저작권",
+          "<p>이 사이트가 작성한 본문과 표, 로고의 저작권은 운영자에게 있습니다. 인용할 때는 출처와 링크를 밝혀 주세요. "
+          "법령 조문과 정부·공공기관 공개 자료는 각 기관의 이용 조건을 따릅니다.</p>"),
+         ("ads", "4. 광고와 제휴",
+          "<p>이 사이트는 Google AdSense, 카카오 애드핏 광고를 게재하고, 쿠팡 파트너스 제휴 링크를 사용합니다. "
+          "제휴 링크를 통해 구매가 이루어지면 운영자에게 일정액의 수수료가 지급될 수 있으며, 구매 가격은 달라지지 않습니다. "
+          "제휴 링크가 있는 글에는 대가성 문구를 표시합니다.</p>"),
+         ("liability", "5. 책임의 한계",
+          "<p>이 사이트의 정보를 이용해 내린 결정과 그 결과에 대한 책임은 이용자에게 있습니다. "
+          "운영자는 정보의 오류·누락, 외부 링크의 내용, 서비스 중단으로 생긴 손해에 대해 법이 허용하는 범위에서 책임을 지지 않습니다.</p>"),
+         ("law", "6. 준거법",
+          "<p>이 약관은 대한민국 법령에 따릅니다. 분쟁이 생기면 운영자와 이용자가 성실히 협의합니다.</p>")])
+
+    return out
+
+
+def build_search(posts):
+    body = """<div class="wrap page">
+<nav class="breadcrumb" aria-label="현재 위치"><ol><li><a href="index.html">홈</a></li><li aria-current="page">검색</li></ol></nav>
+<header class="page-head"><h1 class="page-title">글 검색</h1><p class="page-desc">제목·요약·태그에서 찾습니다. 예: 양도소득세, 전세, 청약, 공인회계사</p></header>
+<form class="search-form" role="search" onsubmit="return false;">
+  <label class="sr-only" for="q">검색어</label>
+  <input id="q" type="search" placeholder="검색어를 입력하세요" autocomplete="off" autofocus>
+  <span class="search-count" id="count" aria-live="polite"></span>
+</form>
+<ul class="search-results" id="results"></ul>
+<p class="empty" id="empty" hidden>검색어를 입력하면 결과가 나옵니다.</p>
+</div>
+<script src="assets/js/search.js" defer></script>"""
+    return shell("", "글 검색 | " + SITE, "기준이음 글 검색", body, noindex=True,
+                 canonical=abs_url("search.html"))
+
+
+def build_404():
+    base = BASE_URL.rstrip("/")
+    body = ("<div class=\"wrap page center\">"
+            "<p class=\"eyebrow\">404</p>"
+            "<h1 class=\"page-title\">페이지를 찾을 수 없습니다</h1>"
+            "<p class=\"page-desc\">주소가 바뀌었거나 오타일 수 있습니다. 아래에서 다시 찾아보세요.</p>"
+            "<p><a class=\"btn\" href=\"%s/index.html\">홈으로</a> "
+            "<a class=\"btn btn-ghost\" href=\"%s/search.html\">글 검색</a></p></div>" % (base, base))
+    return shell("", "페이지를 찾을 수 없습니다 | " + SITE, "404", body, noindex=True,
+                 canonical=abs_url("404.html"))
+
+
+# ------------------------------------------------------------------ feeds
+def build_feeds(posts):
+    base = BASE_URL.rstrip("/")
+    urls = []
+    urls.append(("", "index.html", "daily", "1.0"))
+    for c in CATEGORIES:
+        urls.append(("", cat_url(c["slug"]), "weekly", "0.8"))
+    for p in posts:
+        urls.append(("", post_url(p), "monthly", "0.9"))
+    for s in ["about.html", "editorial.html", "contact.html", "privacy.html", "terms.html"]:
+        urls.append(("", s, "yearly", "0.4"))
+    items = "".join(
+        "  <url><loc>%s</loc><lastmod>%s</lastmod><changefreq>%s</changefreq><priority>%s</priority></url>\n"
+        % (esc(abs_url(path)), (posts[0]["updated"] if posts else TODAY.isoformat()), freq, pri)
+        for _, path, freq, pri in urls)
+    sitemap = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+               '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + items + "</urlset>\n")
+
+    rss_items = ""
+    for p in posts:
+        rss_items += """  <item>
+    <title>%s</title>
+    <link>%s</link>
+    <guid isPermaLink="true">%s</guid>
+    <description>%s</description>
+    <category>%s</category>
+    <pubDate>%s</pubDate>
+  </item>
+""" % (esc(p["title"]), esc(abs_url(post_url(p))), esc(abs_url(post_url(p))), esc(p["description"]),
+            esc(CAT_BY_SLUG[p["category"]]["name"]),
+            datetime.datetime.fromisoformat(p["date"] + "T09:00:00+09:00").strftime("%a, %d %b %Y %H:%M:%S +0900"))
+    rss = """<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+  <title>%s</title>
+  <link>%s</link>
+  <description>%s</description>
+  <language>ko</language>
+  <lastBuildDate>%s</lastBuildDate>
+  <atom:link href="%s" rel="self" type="application/rss+xml"/>
+%s</channel>
+</rss>
+""" % (esc(SITE), abs_url(), esc(DESC), datetime.datetime.fromisoformat(TODAY.isoformat() + "T09:00:00+09:00").strftime("%a, %d %b %Y %H:%M:%S +0900"),
+        abs_url("rss.xml"), rss_items)
+
+    robots = """User-agent: *
+Allow: /
+
+# 검색 로봇이 읽을 필요 없는 파일 (경로는 호스트 루트 기준)
+Disallow: %ssearch.html
+
+Sitemap: %s
+""" % (site_prefix(), abs_url("sitemap.xml"))
+
+    ads = """# ads.txt — Google AdSense 퍼블리셔 ID: pub-4659740942773066 (2026-12-13 등록)
+# 주의: 크롤러는 호스트 루트(https://prize7777777.github.io/ads.txt)만 읽는다. 이 파일은 예비용이다.
+google.com, pub-4659740942773066, DIRECT, f08c47fec0942fa0
+#
+# 카카오 애드핏은 ads.txt 등록 대상이 아닙니다(카카오 정책 기준).
+# 쿠팡 파트너스는 제휴 링크 방식이라 ads.txt와 무관합니다.
+"""
+
+    manifest = json.dumps({
+        "name": SITE, "short_name": SITE, "lang": "ko",
+        "start_url": site_prefix(), "display": "standalone",
+        "background_color": "#ffffff", "theme_color": "#0d2b45",
+        "icons": [{"src": "assets/favicon.svg", "sizes": "any", "type": "image/svg+xml"}],
+    }, ensure_ascii=False, indent=2)
+
+    index = [{"t": p["title"], "u": post_url(p), "c": CAT_BY_SLUG[p["category"]]["name"],
+              "cat": p["category"], "d": p["description"],
+              "k": " ".join(p["tags"]) + " " + " ".join(p.get("keywords", []))} for p in posts]
+
+    return sitemap, rss, robots, ads, manifest, json.dumps(index, ensure_ascii=False, indent=1)
+
+
+def main():
+    global BASE_URL
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--base", default=BASE_URL)
+    args = ap.parse_args()
+    BASE_URL = args.base.rstrip("/")
+
+    posts = load_posts()
+    if not posts:
+        raise SystemExit("no content found in content/")
+
+    total = 0
+    total += write("index.html", build_index(posts))
+    for c in CATEGORIES:
+        total += write(cat_url(c["slug"]), build_category(posts, c))
+    for p in posts:
+        total += write(post_url(p), build_post(posts, p))
+    for name, html_text in build_static(posts).items():
+        total += write(name, html_text)
+    total += write("search.html", build_search(posts))
+    total += write("404.html", build_404())
+    sitemap, rss, robots, ads, manifest, index = build_feeds(posts)
+    total += write("sitemap.xml", sitemap)
+    total += write("rss.xml", rss)
+    total += write("robots.txt", robots)
+    total += write("ads.txt", ads)
+    total += write("site.webmanifest", manifest)
+    total += write("search-index.json", index)
+    total += write(".nojekyll", "")
+
+    print("built %d files, %d posts" % (len(posts) + 12, len(posts)))
+    print("base:", BASE_URL)
+
+
+if __name__ == "__main__":
+    main()
