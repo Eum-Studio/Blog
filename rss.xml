@@ -8,6 +8,38 @@
   <lastBuildDate>Sun, 13 Dec 2026 09:00:00 +0900</lastBuildDate>
   <atom:link href="https://eum-studio.github.io/Blog/rss.xml" rel="self" type="application/rss+xml"/>
   <item>
+    <title>벼락치기가 다음 날 사라지는 이유 — 망각곡선 42%와 복습 간격 설계</title>
+    <link>https://eum-studio.github.io/Blog/posts/%EB%A7%9D%EA%B0%81%EA%B3%A1%EC%84%A0-%EB%B3%B5%EC%8A%B5-%EA%B0%84%EA%B2%A9-%EA%B3%B5%EB%B6%80%EB%B2%95.html</link>
+    <guid isPermaLink="true">https://eum-studio.github.io/Blog/posts/%EB%A7%9D%EA%B0%81%EA%B3%A1%EC%84%A0-%EB%B3%B5%EC%8A%B5-%EA%B0%84%EA%B2%A9-%EA%B3%B5%EB%B6%80%EB%B2%95.html</guid>
+    <description>에빙하우스는 의미 없는 음절로 망각곡선을 그렸습니다. 20분 뒤 42%, 하루 뒤 66%가 사라진다는 값은 &#x27;재학습 시간 절약률&#x27;로 잰 것입니다. 2015년 재현 연구와 인출 연습·간격 반복·수면 근거로 복습 일정을 설계했습니다.</description>
+    <category>자격증·시험</category>
+    <pubDate>Wed, 16 Dec 2026 09:00:00 +0900</pubDate>
+  </item>
+  <item>
+    <title>퇴사할 때 남은 연차수당 — 통상임금 209시간 계산과 3년 시효</title>
+    <link>https://eum-studio.github.io/Blog/posts/%EC%97%B0%EC%B0%A8%EC%88%98%EB%8B%B9-%ED%87%B4%EC%82%AC-%ED%86%B5%EC%83%81%EC%9E%84%EA%B8%88-%EA%B3%84%EC%82%B0.html</link>
+    <guid isPermaLink="true">https://eum-studio.github.io/Blog/posts/%EC%97%B0%EC%B0%A8%EC%88%98%EB%8B%B9-%ED%87%B4%EC%82%AC-%ED%86%B5%EC%83%81%EC%9E%84%EA%B8%88-%EA%B3%84%EC%82%B0.html</guid>
+    <description>퇴사하면 남은 연차는 수당으로 청구할 수 있습니다. 근로기준법 제60조의 발생 일수, 1일 통상임금(월 통상임금÷209×8) 계산 예시, 사용촉진 예외, 3년 소멸시효와 5인 미만 사업장 제외까지 조문으로 확인했습니다.</description>
+    <category>생활금융·지원금</category>
+    <pubDate>Wed, 16 Dec 2026 09:00:00 +0900</pubDate>
+  </item>
+  <item>
+    <title>선택약정 25% 요금할인 — 조건 세 가지와 중도해지 할인반환금 계산</title>
+    <link>https://eum-studio.github.io/Blog/posts/%EC%84%A0%ED%83%9D%EC%95%BD%EC%A0%95-25-%EC%9A%94%EA%B8%88%ED%95%A0%EC%9D%B8-%EC%A1%B0%EA%B1%B4.html</link>
+    <guid isPermaLink="true">https://eum-studio.github.io/Blog/posts/%EC%84%A0%ED%83%9D%EC%95%BD%EC%A0%95-25-%EC%9A%94%EA%B8%88%ED%95%A0%EC%9D%B8-%EC%A1%B0%EA%B1%B4.html</guid>
+    <description>지원금을 받지 않은 기기라면 월정액의 25%를 12·24개월 약정으로 할인받습니다. 69,000원 요금제면 월 17,250원입니다. 대상 조건, 신청 경로, 중도해지 할인반환금 산식(15개월 129,375원 예시)을 스마트초이스와 통신사 안내로 정리했습니다.</description>
+    <category>생활금융·지원금</category>
+    <pubDate>Wed, 16 Dec 2026 09:00:00 +0900</pubDate>
+  </item>
+  <item>
+    <title>보일러 외출 모드는 &#x27;끄기&#x27;가 아닙니다 — 회사별 8℃·정지·4시간과 난방비 7%</title>
+    <link>https://eum-studio.github.io/Blog/posts/%EB%B3%B4%EC%9D%BC%EB%9F%AC-%EC%99%B8%EC%B6%9C%EB%AA%A8%EB%93%9C-%EB%82%9C%EB%B0%A9%EB%B9%84.html</link>
+    <guid isPermaLink="true">https://eum-studio.github.io/Blog/posts/%EB%B3%B4%EC%9D%BC%EB%9F%AC-%EC%99%B8%EC%B6%9C%EB%AA%A8%EB%93%9C-%EB%82%9C%EB%B0%A9%EB%B9%84.html</guid>
+    <description>외출 모드는 보일러를 끄는 기능이 아니라 최소로 돌리는 기능입니다. 귀뚜라미 8℃ 유지, 경동나비엔 난방 정지, 린나이 4시간마다 최소난방으로 회사마다 다릅니다. 1℃ 7% 절감·적정 20℃·외출 시간별 선택을 공단 자료로 정리했습니다.</description>
+    <category>생활금융·지원금</category>
+    <pubDate>Wed, 16 Dec 2026 09:00:00 +0900</pubDate>
+  </item>
+  <item>
     <title>핫팩은 최고 70℃, 44℃면 화상이 시작됩니다 — 저온화상 통계와 KC마크 확인법</title>
     <link>https://eum-studio.github.io/Blog/posts/%ED%95%AB%ED%8C%A9-%EC%A0%80%EC%98%A8%ED%99%94%EC%83%81-%EC%A3%BC%EC%9D%98%EC%82%AC%ED%95%AD.html</link>
     <guid isPermaLink="true">https://eum-studio.github.io/Blog/posts/%ED%95%AB%ED%8C%A9-%EC%A0%80%EC%98%A8%ED%99%94%EC%83%81-%EC%A3%BC%EC%9D%98%EC%82%AC%ED%95%AD.html</guid>
