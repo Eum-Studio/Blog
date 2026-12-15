@@ -87,6 +87,17 @@
     });
   }
 
+  /* 스크롤하면 헤더를 얇게: 폰에서는 카테고리 줄을 접어 본문 자리를 넓힌다 */
+  var siteHeader = document.querySelector(".site-header");
+  if (siteHeader) {
+    var onScroll = function () {
+      var y = window.pageYOffset || document.documentElement.scrollTop || 0;
+      siteHeader.classList.toggle("is-scrolled", y > 64);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+  }
+
   /* 검색 페이지가 아니어도 헤더 검색으로 바로 이동할 수 있게 */
   var heroForm = document.querySelector(".hero-search");
   if (heroForm) {

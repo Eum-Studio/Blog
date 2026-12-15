@@ -1042,3 +1042,17 @@ mark.hit { background: var(--gold-soft); color: inherit; padding: 0 .1em; border
   .sv-link { grid-template-columns: auto minmax(0, 1fr); }
   .sv-go { grid-column: 1 / -1; grid-row: auto; justify-self: start; margin-top: 2px; }
 }
+
+/* ==========================================================================
+   2026-12-15 — 폰에서 상단 고정 영역을 줄인다(스크롤하면 브랜드 줄만 남김) · 빈 광고 상자 제거
+   ========================================================================== */
+.site-header { transition: box-shadow .2s ease; }
+.site-header.is-scrolled { box-shadow: 0 2px 12px rgba(15, 23, 42, .06); }
+@media (max-width: 760px) {
+  .header-row { min-height: 56px; padding-top: 8px; padding-bottom: 8px; }
+  .brand-sub { display: none; }
+  .site-header.is-scrolled .cat-nav { display: none; }
+  .cat-nav-inner { padding-top: 4px; padding-bottom: 4px; }
+}
+.ad-slot[data-ad-state="unconfigured"] { display: none !important; }
+.ad-wrap:has(> .ad-slot[data-ad-state="unconfigured"]) { display: none; }

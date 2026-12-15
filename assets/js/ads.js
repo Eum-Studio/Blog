@@ -159,12 +159,25 @@ window.BLOG_AD_CONFIG = {
   }
 
   /* ---------------------------------------------------------------- 슬롯 채우기 */
+  // 광고 단위가 하나도 설정되지 않은 슬롯은 자리·라벨까지 접는다.
+  // (심사 전 빈 광고 상자가 본문에 남지 않게 한다. 단위를 넣으면 예약 높이가 그대로 살아난다.)
+  function slotConfigured(key) {
+    return !!(((CFG.adsense && CFG.adsense.slots) || {})[key] ||
+              ((CFG.adfit && CFG.adfit.units) || {})[key]);
+  }
+
   function renderSlot(box) {
     if (box.getAttribute("data-ad-state") === "filled") return;
     var slotKey = box.getAttribute("data-slot") || "list";
+    if (!slotConfigured(slotKey)) {
+      box.setAttribute("data-ad-state", "unconfigured");
+      box.style.display = "none";
+      var wrap = box.closest(".ad-wrap");
+      if (wrap) wrap.style.display = "none";
+      return;
+    }
     if (fillAdfit(box, slotKey)) return;
     if (fillAdsense(box, slotKey)) return;
-    // 설정이 비어 있으면 예약된 자리만 유지 (레이아웃 흔들림 없음)
     markEmpty(box);
     box.setAttribute("data-ad-state", "unconfigured");
   }
@@ -222,9 +235,21 @@ window.BLOG_AD_CONFIG = {
   }
 
   /* ---------------------------------------------------------------- 실행 */
+  // 광고 단위가 없는 슬롯은 관찰 전에 먼저 접는다 — 본문에 '광고' 라벨만 남지 않게.
+  function collapseUnconfigured(box) {
+    var key = box.getAttribute("data-slot") || "list";
+    if (slotConfigured(key)) return false;
+    box.setAttribute("data-ad-state", "unconfigured");
+    box.style.display = "none";
+    var wrap = box.closest(".ad-wrap");
+    if (wrap) wrap.style.display = "none";
+    return true;
+  }
+
   function init() {
     if (!CFG.enabled) return;
     var boxes = qsa(".ad-slot");
+    boxes = boxes.filter(function (b) { return !collapseUnconfigured(b); });
     if (!("IntersectionObserver" in window)) {
       boxes.forEach(renderSlot);
       renderCoupang();
