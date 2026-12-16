@@ -15,7 +15,7 @@
 ```bash
 cd sites/info-blog
 
-# 1) 빌드 (기본 base: https://prize7777777.github.io/Blog)
+# 1) 빌드 (기본 base: https://eum-studio.github.io/Blog)
 python3 build.py
 
 # 2) 전수 검증

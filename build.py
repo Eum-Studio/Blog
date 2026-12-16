@@ -24,19 +24,18 @@ except ImportError:  # pragma: no cover
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CONTENT = os.path.join(ROOT, "content")
 
-BASE_URL = "https://prize7777777.github.io/Blog"
+BASE_URL = "https://eum-studio.github.io/Blog"
 SITE = "기준이음"
 TAGLINE = "세금·부동산·자격증 제도를 공식 원문으로 확인하는 정보 블로그"
 DESC = ("양도소득세·증여세·취득세, 전세 계약과 갱신요구권, 청약통장, 공인중개사·공인회계사 시험, "
         "예금자보호와 국민연금까지. 정부·공공기관 공식 원문을 직접 확인해 기준일과 출처를 함께 적는 생활 제도 정보 블로그입니다.")
 AUTHOR = "기준이음 편집팀"
-GITHUB = "https://github.com/Prize7777777"
-REPO_ISSUES = "https://github.com/Prize7777777/Prize7777777.github.io/issues"
-CBT_URL = "https://prize7777777.github.io/Prize/"
+GITHUB = "https://github.com/Eum-Studio"
+REPO_ISSUES = "https://github.com/Eum-Studio/eum-studio.github.io/issues"
+CBT_URL = "https://eum-studio.github.io/Prize/"
 CBT_NAME = "기출이음"
 YOUTUBE_URL = "https://www.youtube.com/channel/UCwHVXyWldxmwQq6mH-HA8TQ"
 YOUTUBE_NAME = "피치"
-HUB_URL = "https://prize7777777.github.io/"
 TODAY = datetime.date(2026, 12, 13)
 
 # Google Analytics 4 — 계정 '이음' · 속성 '이음 통합 웹' · 웹 스트림 '이음 통합' (2026-12-14 개설)
@@ -447,7 +446,6 @@ def footer(rel=""):
       <ul class="footer-list">
         <li><a href="%(cbt)s" target="_blank" rel="noopener">%(cbtname)s — 공인중개사 기출 CBT</a></li>
         <li><a href="%(yt)s" target="_blank" rel="noopener">유튜브 ‘%(ytname)s’ 쇼츠</a></li>
-        <li><a href="%(hub)s" target="_blank" rel="noopener">Prize 작업실 (허브)</a></li>
         <li><a href="%(rel)srss.xml">RSS 구독</a></li>
       </ul>
     </div>
@@ -460,7 +458,7 @@ def footer(rel=""):
 <script src="%(rel)sassets/js/site.js?v=%(v1)s" defer></script>
 <script src="%(rel)sassets/js/ads.js?v=%(v2)s" defer></script>""" % {
         "rel": rel, "site": SITE, "wm": wordmark(), "logo": logo_svg(), "tagline": TAGLINE, "cats": cats,
-        "cbt": CBT_URL, "cbtname": CBT_NAME, "yt": YOUTUBE_URL, "ytname": YOUTUBE_NAME, "hub": HUB_URL,
+        "cbt": CBT_URL, "cbtname": CBT_NAME, "yt": YOUTUBE_URL, "ytname": YOUTUBE_NAME,
         "v1": asset_ver("assets/js/site.js"), "v2": asset_ver("assets/js/ads.js")}
 
 
@@ -1171,7 +1169,7 @@ Sitemap: %s
 """ % (site_prefix(), abs_url("sitemap.xml"))
 
     ads = """# ads.txt — Google AdSense 퍼블리셔 ID: pub-4659740942773066 (2026-12-13 등록)
-# 주의: 크롤러는 호스트 루트(https://prize7777777.github.io/ads.txt)만 읽는다. 이 파일은 예비용이다.
+# 주의: 크롤러는 호스트 루트(https://eum-studio.github.io/ads.txt)만 읽는다. 이 파일은 예비용이다.
 google.com, pub-4659740942773066, DIRECT, f08c47fec0942fa0
 #
 # 카카오 애드핏은 ads.txt 등록 대상이 아닙니다(카카오 정책 기준).
