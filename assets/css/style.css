@@ -1056,3 +1056,154 @@ mark.hit { background: var(--gold-soft); color: inherit; padding: 0 .1em; border
 }
 .ad-slot[data-ad-state="unconfigured"] { display: none !important; }
 .ad-wrap:has(> .ad-slot[data-ad-state="unconfigured"]) { display: none; }
+
+/* ==========================================================================
+   2026-12-16 — 본문 내 초간단 계산 위젯(`:::calc`)
+   기존 카드·콜아웃과 같은 토큰(색·라운드·여백)만 쓰고, 다크 모드는 변수로 자동 전환된다.
+   ========================================================================== */
+.calc {
+  margin: 1.7em 0;
+  padding: 16px 18px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  background: linear-gradient(180deg, var(--surface) 0%, var(--paper) 100%);
+  line-height: 1.55;
+  word-break: keep-all;
+}
+.calc-head { margin: 0 0 13px; }
+.calc-kicker {
+  display: inline-block;
+  margin: 0 0 7px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border-radius: 999px;
+}
+.calc-title {
+  margin: 0 0 4px;
+  font-size: 17px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.calc-desc { margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted); }
+
+.calc-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 232px));
+  gap: 9px;
+  margin: 0 0 13px;
+}
+.calc-fields.cols-3 { grid-template-columns: repeat(3, minmax(0, 232px)); }
+.calc-field { display: flex; flex-direction: column; justify-content: flex-end; gap: 5px; min-width: 0; }
+.calc-label { font-size: 12.5px; font-weight: 650; color: var(--ink-2); }
+.calc-box {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 42px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.calc-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.calc-box input,
+.calc-box select {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 15.5px;
+  font-weight: 650;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.calc-box select {
+  font-size: 15px;
+  cursor: pointer;
+  padding-right: 2px;
+}
+.calc-box input:focus,
+.calc-box select:focus { outline: none; }
+.calc-box input::-webkit-outer-spin-button,
+.calc-box input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.calc-box input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+.calc-unit { flex: 0 0 auto; font-size: 12.5px; color: var(--muted); }
+
+.calc-out { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.calc-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.calc-row:last-child { border-bottom: 0; padding-bottom: 2px; }
+.calc-key { font-size: 13.5px; color: var(--ink-2); }
+.calc-key b { font-weight: 700; color: var(--ink); }
+.calc-val {
+  flex: 0 0 auto;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.calc-row.is-total .calc-val {
+  font-size: 18.5px;
+  font-weight: 820;
+  letter-spacing: -0.02em;
+  color: var(--accent-ink);
+}
+.calc-flag {
+  display: inline-block;
+  margin-left: 2px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  vertical-align: 1px;
+}
+.calc-flag.is-no { color: var(--muted); background: var(--surface-2); }
+.calc-note {
+  margin: 10px 0 0;
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--muted);
+  word-break: keep-all;
+}
+
+@media (max-width: 420px) {
+  .calc { padding: 15px 14px 12px; }
+  .calc-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .calc-fields.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .calc-fields.cols-3 .calc-label { font-size: 11.5px; line-height: 1.4; }
+  /* 입력이 둘인 위젯은 반칸을 남기지 않는다(입력이 셋이면 위의 3열 배치) */
+  .calc-fields:not(.cols-3) .calc-field:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .calc-title { font-size: 16px; }
+  .calc-desc { font-size: 12.5px; }
+  .calc-val { font-size: 15px; }
+  .calc-row.is-total .calc-val { font-size: 17.5px; }
+}
+
+@media print {
+  .calc { border: 1px solid #bbb; background: none; }
+}

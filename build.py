@@ -201,6 +201,13 @@ def markdown(text):
                        % (esc(lang), html.escape("\n".join(buf), quote=False)))
             continue
 
+        m = re.match(r"^:::calc\s+([a-z0-9\-]+)\s*$", s)
+        if m:
+            flush_para(para)
+            out.append(calc_widget(m.group(1)))
+            i += 1
+            continue
+
         m = re.match(r"^:::(summary|check|warn|info|law)\s*(.*)$", s)
         if m:
             flush_para(para)
@@ -329,6 +336,139 @@ def markdown(text):
 
     flush_para(para)
     return "\n".join(out), toc
+
+
+# ------------------------------------------------------------------ 계산 위젯
+# 본문에 `:::calc <id>` 한 줄을 두면 그 자리에 아래 정의가 그려진다(2026-12-16 유입 대응).
+# 숫자는 assets/js/calc.js 가 입력값에 따라 다시 계산하고, 여기서 만드는 초기값은
+# 자바스크립트가 없어도 같은 값이 보이도록 파이썬에서 한 번 계산해 둔 것이다.
+# 계산식을 바꿀 때는 build.py 와 calc.js 를 함께 고친다(둘 다 원 단위 반올림).
+def _won(n):
+    return "{:,}원".format(int(round(n)))
+
+
+def _num(n):
+    """1,234.5 처럼 소수 한 자리까지만 남긴다."""
+    r = round(float(n), 1)
+    return "{:,}".format(int(r)) if abs(r - int(r)) < 0.05 else "{:,.1f}".format(r)
+
+
+def _calc_field(label, key, value, unit="", step="1", options=None):
+    if options:
+        inner = ('<select data-k="%s" aria-label="%s">%s</select>'
+                 % (key, esc(label), "".join(
+                     '<option value="%s"%s>%s</option>'
+                     % (v, " selected" if str(v) == str(value) else "", esc(t)) for v, t in options)))
+    else:
+        inner = ('<input type="number" inputmode="numeric" min="0" step="%s" value="%s" '
+                 'data-k="%s" aria-label="%s">' % (step, value, key, esc(label)))
+    unit_html = '<span class="calc-unit">%s</span>' % esc(unit) if unit else ""
+    return ('<label class="calc-field"><span class="calc-label">%s</span>'
+            '<span class="calc-box">%s%s</span></label>' % (esc(label), inner, unit_html))
+
+
+def _calc_row(label_html, value_html, total=False):
+    return ('<li class="calc-row%s"><span class="calc-key">%s</span>'
+            '<span class="calc-val">%s</span></li>' % (" is-total" if total else "", label_html, value_html))
+
+
+def _calc_shell(wid, desc, fields, rows, note):
+    title = CALC_META[wid]["title"]
+    return ('<section class="calc" data-calc="%s" aria-labelledby="calc-h-%s">'
+            '<div class="calc-head"><p class="calc-kicker">바로 계산</p>'
+            '<h3 class="calc-title" id="calc-h-%s">%s</h3>'
+            '<p class="calc-desc">%s</p></div>'
+            '<div class="calc-fields%s">%s</div>'
+            '<ul class="calc-out" aria-live="polite">%s</ul>'
+            '<p class="calc-note">%s</p></section>'
+            % (wid, wid, wid, esc(title), esc(desc), " cols-3" if len(fields) >= 3 else "", "".join(fields),
+               "".join(rows), esc(note)))
+
+
+# 위젯 별 정보 — 본문 제목과 JSON-LD(WebApplication)가 같은 값을 쓴다.
+CALC_META = {
+    "annual-leave": {
+        "title": "퇴사 연차수당 계산",
+        "app": "퇴사 연차수당 계산기",
+        "category": "FinanceApplication",
+        "desc": "월 통상임금과 남은 연차 일수로 1일 연차수당과 정산액을 계산하는 무료 웹 도구입니다.",
+    },
+    "selective-25": {
+        "title": "선택약정 25% 할인액 계산",
+        "app": "선택약정 25% 할인액 계산기",
+        "category": "UtilitiesApplication",
+        "desc": "요금제 월정액과 약정 기간으로 월 할인액과 약정 총 할인액을 계산하는 무료 웹 도구입니다.",
+    },
+    "weekly-holiday": {
+        "title": "주휴수당 계산",
+        "app": "주휴수당 계산기",
+        "category": "FinanceApplication",
+        "desc": "시급과 1일 소정근로시간·주 소정근로일수로 15시간 요건과 1주 주휴수당을 계산하는 무료 웹 도구입니다.",
+    },
+}
+
+
+def calc_annual_leave():
+    """연차수당: 월 통상임금 ÷ 209 × 8 = 1일 수당, × 남은 연차 일수."""
+    wage, days = 2500000, 10
+    daily = wage * 8 / 209.0
+    return _calc_shell(
+        "annual-leave",
+        "월 통상임금과 남은 연차 일수만 넣으면 1일 수당과 정산액이 나옵니다.",
+        [_calc_field("월 통상임금", "wage", wage, "원", "10000"),
+         _calc_field("남은 연차", "days", days, "일", "0.5")],
+        [_calc_row("시간급 통상임금", '<span data-out="hourly">%s</span>' % _won(wage / 209.0)),
+         _calc_row("1일 연차수당", '<span data-out="daily">%s</span>' % _won(daily)),
+         _calc_row('연차 <b data-out="days">%s</b>일치 정산액' % _num(days),
+                   '<span data-out="total">%s</span>' % _won(daily * days), total=True)],
+        "월 통상임금 ÷ 209시간 × 8시간 기준입니다. 취업규칙이 평균임금 기준이면 금액이 달라집니다.")
+
+
+def calc_selective_25():
+    """선택약정 25%: 월정액 × 25% = 월 할인액, × 약정 개월 = 총 할인액."""
+    fee, term = 69000, 24
+    disc = fee * 0.25
+    return _calc_shell(
+        "selective-25",
+        "요금제 월정액만 넣으면 약정 기간 동안 아끼는 금액이 나옵니다.",
+        [_calc_field("월정액", "fee", fee, "원", "1000"),
+         _calc_field("약정 기간", "term", 24, options=[("12", "12개월"), ("24", "24개월")])],
+        [_calc_row("월 할인액(25%)", '<span data-out="monthly">%s</span>' % _won(disc)),
+         _calc_row('약정 <b data-out="termLabel">24개월</b> 총 할인액',
+                   '<span data-out="total">%s</span>' % _won(disc * term), total=True),
+         _calc_row("월 실제 납부액", '<span data-out="pay">%s</span>' % _won(fee - disc))],
+        "부가세를 포함한 월정액에 25%를 곱합니다. 12개월·24개월의 할인율은 같고, 원 단위 반올림은 통신사별로 다를 수 있습니다.")
+
+
+def calc_weekly_holiday():
+    """주휴수당: 1주 소정근로시간 ÷ 5(통상 근로자 1일) × 시급."""
+    hourly, hours, days = 10000, 3, 5
+    week = hours * days
+    pay = week / 5.0 * hourly
+    return _calc_shell(
+        "weekly-holiday",
+        "시급과 근무 시간을 넣으면 15시간 요건과 1주 주휴수당이 함께 나옵니다.",
+        [_calc_field("시급", "hourly", hourly, "원", "10"),
+         _calc_field("1일 소정근로시간", "hours", hours, "시간", "0.5"),
+         _calc_field("주 소정근로일수", "days", days, "일", "1")],
+        [_calc_row("주 소정근로시간",
+                   '<span data-out="week">%s시간</span> <span class="calc-flag" data-out="flag">대상</span>' % _num(week)),
+         _calc_row("주휴수당(1주)", '<span data-out="pay">%s</span>' % _won(pay)),
+         _calc_row("4주치 합계", '<span data-out="month">%s</span>' % _won(pay * 4), total=True)],
+        "주 40시간·주 5일 근로자 기준으로 1주 소정근로시간 ÷ 5만큼 계산합니다(고용노동부 계산식). 4주 평균 15시간 미만이면 발생하지 않습니다.")
+
+
+CALC_WIDGETS = {
+    "annual-leave": calc_annual_leave,
+    "selective-25": calc_selective_25,
+    "weekly-holiday": calc_weekly_holiday,
+}
+
+
+def calc_widget(wid):
+    if wid not in CALC_WIDGETS:
+        raise SystemExit("unknown calc widget: %s" % wid)
+    return CALC_WIDGETS[wid]()
 
 
 # ------------------------------------------------------------------ content
@@ -898,6 +1038,7 @@ def build_post(posts, p):
     <div class="post-body">
 %(content)s
     </div>
+%(calcjs)s
 %(shorts)s
 %(rec)s
 %(cw)s
@@ -918,6 +1059,8 @@ def build_post(posts, p):
         "author": esc(AUTHOR), "date": kdate_short(p["date"]), "updated": kdate_short(p["updated"]),
         "read": reading_time(content), "content": content, "toc": toc_html, "faq": faq_html,
         "src": src_html, "related": rel_html, "rec": rec_html, "shorts": shorts_html, "adEnd": ad_end,
+        "calcjs": ('<script src="../assets/js/calc.js?v=%s" defer></script>' % asset_ver("assets/js/calc.js"))
+        if 'data-calc="' in content else "",
         "cw": coupang_banner("../", disclosure=not p["recommend"])}
 
     canonical = abs_url(url)
@@ -940,6 +1083,19 @@ def build_post(posts, p):
                        "mainEntity": [{"@type": "Question", "name": plain(f["q"]),
                                        "acceptedAnswer": {"@type": "Answer", "text": plain(f["a"])}}
                                       for f in p["faq"]]})
+    # 본문 계산 위젯 → WebApplication 구조화 데이터(FOQ는 위 FAQPage가 따로 낸다)
+    for wid in re.findall(r'<section class="calc" data-calc="([a-z0-9\-]+)"', content):
+        meta = CALC_META[wid]
+        jsonld.append({
+            "@context": "https://schema.org", "@type": "WebApplication",
+            "name": meta["app"], "url": canonical, "description": meta["desc"],
+            "applicationCategory": meta["category"],
+            "operatingSystem": "웹 브라우저(모든 운영체제)",
+            "browserRequirements": "자바스크립트 필요",
+            "inLanguage": "ko-KR", "isAccessibleForFree": True,
+            "offers": {"@type": "Offer", "price": "0", "priceCurrency": "KRW"},
+            "isPartOf": {"@type": "WebSite", "name": SITE, "url": BASE_URL.rstrip("/") + "/"},
+        })
     return shell("../", "%s | %s" % (p["title"], SITE), p["description"], body,
                  active=p["category"], canonical=canonical, jsonld=jsonld, og_type="article",
                  keywords=", ".join([SITE] + list(p["tags"])))
