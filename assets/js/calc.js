@@ -67,19 +67,18 @@
       var flag = root.querySelector('[data-out="flag"]');
       if (!isFinite(hourly) || !isFinite(hours) || !isFinite(days)) {
         clear(root, keys);
-        if (flag) { flag.textContent = "—"; flag.classList.add("is-no"); }
+        out(root, "flag", "—");
+        if (flag) flag.classList.add("is-no");
         return;
       }
       var week = hours * days;
       var pay = week / 5 * hourly;
+      var ok = week >= 15;
       out(root, "week", num(week) + "시간");
       out(root, "pay", won(pay));
       out(root, "month", won(pay * 4));
-      if (flag) {
-        var ok = week >= 15;
-        flag.textContent = ok ? "대상" : "미달";
-        flag.classList.toggle("is-no", !ok);
-      }
+      out(root, "flag", ok ? "대상" : "미달");
+      if (flag) flag.classList.toggle("is-no", !ok);
     }
   };
 
