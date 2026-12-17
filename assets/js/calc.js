@@ -140,6 +140,62 @@
       out(root, "net", won(pay - tax));
     },
 
+    /* 2026 기초연금 = 선정기준액 − 소득인정액(하한 기준연금액 10%·부부 20%) */
+    "basic-pension": function (root) {
+      var keys = ["single", "singleFlag", "couple", "coupleFlag", "coupleTotal"];
+      var s = val(root, "s");
+      if (!isFinite(s)) return clear(root, keys);
+      var LIMIT = 2470000, BASE = 349700;
+      var single, sFlag;
+      if (s > LIMIT) { single = 0; sFlag = "대상 아님"; }
+      else {
+        var d1 = LIMIT - s;
+        if (d1 >= BASE) { single = BASE; sFlag = "전액"; }
+        else if (d1 <= BASE * 0.1) { single = 34970; sFlag = "하한"; }
+        else { single = r(d1); sFlag = "감액"; }
+      }
+      var CLIMIT = 3952000, EACH = 279760, TOTAL_CAP = EACH * 2;
+      var total, cFlag;
+      if (s > CLIMIT) { total = 0; cFlag = "대상 아님"; }
+      else {
+        var d2 = CLIMIT - s;
+        if (d2 >= TOTAL_CAP) { total = TOTAL_CAP; cFlag = "전액"; }
+        else if (d2 <= 69940) { total = 69940; cFlag = "하한"; }
+        else { total = r(d2); cFlag = "감액"; }
+      }
+      var per = total > 0 ? r(total / 2) : 0;
+      if (total > 0 && per < 34970) per = 34970;
+      out(root, "single", won(single));
+      out(root, "singleFlag", sFlag);
+      out(root, "couple", won(per));
+      out(root, "coupleFlag", cFlag);
+      out(root, "coupleTotal", won(per * 2));
+      var f1 = root.querySelector('[data-out="singleFlag"]');
+      var f2 = root.querySelector('[data-out="coupleFlag"]');
+      if (f1) f1.classList.toggle("is-no", sFlag === "대상 아님");
+      if (f2) f2.classList.toggle("is-no", cFlag === "대상 아님");
+    },
+
+    /* 평균임금 = (3개월 급여 + (상여+연차수당)×3/12) ÷ 92, 퇴직금 = ×30×근속 */
+    "severance-average": function (root) {
+      var keys = ["day", "pay", "base", "diff"];
+      var w = val(root, "wage"), b = val(root, "bonus"), l = val(root, "leave"), y = val(root, "years");
+      if (!isFinite(w) || !isFinite(b) || !isFinite(l) || !isFinite(y)) return clear(root, keys);
+      var day = (w * 3 + (b + l) * 3 / 12) / 92;
+      out(root, "day", won(day));
+      if (y < 1) {
+        out(root, "pay", won(0));
+        out(root, "base", won(0));
+        out(root, "diff", won(0));
+        return;
+      }
+      var pay = r(day * 30 * y);
+      var base = r((w * 3 / 92) * 30 * y);
+      out(root, "pay", won(pay));
+      out(root, "base", won(base));
+      out(root, "diff", won(pay - base));
+    },
+
     /* 자동차세 2기분 = 연세액/2 − (연세액/2 × 5%)(차령−2), 지방교육세 30% */
     "car-tax-2nd": function (root) {
       var keys = ["year", "term", "edu", "total"];

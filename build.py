@@ -386,6 +386,12 @@ def _calc_shell(wid, desc, fields, rows, note):
 
 
 # 위젯 별 정보 — 본문 제목과 JSON-LD(WebApplication)가 같은 값을 쓴다.
+def _r(x):
+    """원 단위 반올림(.5는 올림) — calc.js 의 r() 과 같은 규칙을 쓴다."""
+    import math
+    return int(math.floor(float(x) + 0.5))
+
+
 CALC_META = {
     "annual-leave": {
         "title": "퇴사 연차수당 계산",
@@ -404,6 +410,30 @@ CALC_META = {
         "app": "주휴수당 계산기",
         "category": "FinanceApplication",
         "desc": "시급과 1일 소정근로시간·주 소정근로일수로 15시간 요건과 1주 주휴수당을 계산하는 무료 웹 도구입니다.",
+    },
+    "severance-pay": {
+        "title": "퇴직금·퇴직소득세 계산",
+        "app": "퇴직금 실수령액 계산기",
+        "category": "FinanceApplication",
+        "desc": "월 급여와 근속 연수로 법정 퇴직금과 퇴직소득세·지방소득세, 세후 실수령액을 계산하는 무료 웹 도구입니다.",
+    },
+    "car-tax-2nd": {
+        "title": "자동차세 2기분 계산",
+        "app": "자동차세 2기분 계산기",
+        "category": "FinanceApplication",
+        "desc": "배기량과 차령으로 비영업용 승용자동차의 연세액·2기분 자동차세와 지방교육세를 계산하는 무료 웹 도구입니다.",
+    },
+    "basic-pension": {
+        "title": "기초연금 감액 계산(2026)",
+        "app": "기초연금 지급액 계산기",
+        "category": "FinanceApplication",
+        "desc": "월 소득인정액으로 2026년 기초연금 단독·부부가구의 지급액과 감액 여부를 계산하는 무료 웹 도구입니다.",
+    },
+    "severance-average": {
+        "title": "평균임금·퇴직금 계산(상여 3/12)",
+        "app": "평균임금 퇴직금 계산기",
+        "category": "FinanceApplication",
+        "desc": "월 급여와 상여금·연차수당으로 1일 평균임금과 상여 반영 퇴직금 차이를 계산하는 무료 웹 도구입니다.",
     },
 }
 
@@ -458,10 +488,170 @@ def calc_weekly_holiday():
         "주 40시간·주 5일 근로자 기준으로 1주 소정근로시간 ÷ 5만큼 계산합니다(고용노동부 계산식). 4주 평균 15시간 미만이면 발생하지 않습니다.")
 
 
+def _severance_tax(pay, years):
+    """소득세법 제48조·제55조② + 지방소득세 10% — 국세·지방세를 각각 원 단위 반올림."""
+    if years <= 5:
+        ded = 1000000 * years
+    elif years <= 10:
+        ded = 5000000 + 2000000 * (years - 5)
+    elif years <= 20:
+        ded = 15000000 + 2500000 * (years - 10)
+    else:
+        ded = 40000000 + 3000000 * (years - 20)
+    ded = min(ded, pay)
+    conv = (pay - ded) / float(years) * 12.0
+    if conv <= 8000000:
+        conv_ded = conv
+    elif conv <= 70000000:
+        conv_ded = 8000000 + (conv - 8000000) * 0.6
+    elif conv <= 100000000:
+        conv_ded = 45200000 + (conv - 70000000) * 0.55
+    elif conv <= 300000000:
+        conv_ded = 61700000 + (conv - 100000000) * 0.45
+    else:
+        conv_ded = 151700000 + (conv - 300000000) * 0.35
+    base = max(conv - conv_ded, 0.0)
+    brackets = [(14000000, 0.06, 0), (50000000, 0.15, 1260000), (88000000, 0.24, 5760000),
+                (150000000, 0.35, 15440000), (300000000, 0.38, 19940000),
+                (500000000, 0.40, 25940000), (1000000000, 0.42, 35940000), (1e18, 0.45, 65940000)]
+    tax = 0.0
+    for limit, rate, prog in brackets:
+        if base <= limit:
+            tax = max(base * rate - prog, 0.0)
+            break
+    nat = tax / 12.0 * years
+    return _r(nat) + _r(nat * 0.1)
+
+
+def calc_severance_pay():
+    """퇴직금 = 1일 평균임금(3개월 임금총액 ÷ 92일) × 30일 × (재직일수 ÷ 365)."""
+    wage, years = 3000000, 3
+    day = _r(wage * 3 / 92.0)
+    pay = _r((wage * 3 / 92.0) * 30 * years) if years >= 1 else 0
+    tax = _severance_tax(pay, int(years)) if pay else 0
+    return _calc_shell(
+        "severance-pay",
+        "월 급여와 근속 연수만 넣으면 법정 퇴직금과 세후 실수령액이 나옵니다.",
+        [_calc_field("월 급여(세전)", "wage", wage, "원", "100000"),
+         _calc_field("근속 연수", "years", years, "년", "1")],
+        [_calc_row("1일 평균임금", '<span data-out="day">%s</span>' % _won(wage * 3 / 92.0)),
+         _calc_row('근속 <b data-out="yearsLabel">3</b>년 법정 퇴직금',
+                   '<span data-out="pay">%s</span>' % _won(pay)),
+         _calc_row("퇴직소득세+지방소득세", '<span data-out="tax">%s</span>' % _won(tax)),
+         _calc_row("세후 실수령액", '<span data-out="net">%s</span>' % _won(pay - tax), total=True)],
+        "3개월 임금총액 ÷ 92일 = 1일 평균임금, × 30일 × (재직일수 ÷ 365)로 계산합니다(수당·상여 없는 월 고정급 가정). "
+        "퇴직소득세는 근속연수공제 → 환산급여 → 환산급여공제 → 기본세율 ÷ 12 × 근속연수 + 지방소득세 10% 순서로 계산하고, "
+        "국세·지방세를 각각 원 단위로 반올림합니다. 1년 미만 근속은 퇴직금이 발생하지 않습니다(퇴직급여법 제4조).")
+
+
+def calc_car_tax_2nd():
+    """자동차세 2기분 = 연세액의 1/2에서 차령 경감, 지방교육세는 자동차세의 30%."""
+    cc, age = 1999, 5
+    rate = 80 if cc <= 1000 else (140 if cc <= 1600 else 200)
+    year = cc * rate
+    n = min(age, 12)
+    term = year / 2.0 if n < 3 else year / 2.0 - (year / 2.0 * 0.05) * (n - 2)
+    term_r = _r(term)
+    edu = _r(term_r * 0.3)
+    return _calc_shell(
+        "car-tax-2nd",
+        "배기량과 차령만 넣으면 12월에 낼 자동차세와 지방교육세가 나옵니다.",
+        [_calc_field("배기량", "cc", cc, "cc", "100"),
+         _calc_field("차령", "age", age, "년", "1")],
+        [_calc_row("연세액(표준세율)", '<span data-out="year">%s</span>' % _won(year)),
+         _calc_row("2기분 자동차세", '<span data-out="term">%s</span>' % _won(term_r)),
+         _calc_row("지방교육세(자동차세의 30%)", '<span data-out="edu">%s</span>' % _won(edu)),
+         _calc_row("2기분 합계", '<span data-out="total">%s</span>' % _won(term_r + edu), total=True)],
+        "비영업용 승용자동차 표준세율(1,000cc 이하 80원·1,600cc 이하 140원·1,600cc 초과 200원) 기준입니다. "
+        "차령 3년 이상은 각 기분에서 5%×(차령−2)를 빼고 12년이 한도이며, 지방교육세는 자동차세의 30%입니다. "
+        "원 단위로 반올림해 고지서와 몇 원 다를 수 있고, 지방자치단체 조례 탄력세율·감면은 반영하지 않았습니다.")
+
+
+def _bp_single(s):
+    """기초연금 단독가구 — 2026년 선정기준액 2,470,000원·기준연금액 349,700원."""
+    limit, base = 2470000, 349700
+    if s > limit:
+        return 0, "대상 아님"
+    diff = limit - s
+    if diff >= base:
+        return base, "전액"
+    if diff <= base * 0.1:
+        return 34970, "하한"
+    return _r(diff), "감액"
+
+
+def _bp_couple(s):
+    """기초연금 부부가구 — 선정기준액 3,952,000원, 각자 기준연금액의 20% 감액(279,760원)."""
+    limit, each_cap = 3952000, 279760
+    total_cap = each_cap * 2
+    if s > limit:
+        return 0, 0, "대상 아님"
+    diff = limit - s
+    if diff >= total_cap:
+        total, status = total_cap, "전액"
+    elif diff <= 69940:
+        total, status = 69940, "하한"
+    else:
+        total, status = _r(diff), "감액"
+    per = _r(total / 2.0)
+    if per < 34970:
+        per = 34970
+    return per, per * 2, status
+
+
+def calc_basic_pension():
+    """소득인정액 → 2026년 기초연금 단독·부부가구 지급액(시행령 제11조 감액 구조)."""
+    s = 2300000
+    a1, f1 = _bp_single(s)
+    a2, t2, f2 = _bp_couple(s)
+    return _calc_shell(
+        "basic-pension",
+        "월 소득인정액만 넣으면 단독가구와 부부가구의 2026년 지급액이 나옵니다.",
+        [_calc_field("월 소득인정액", "s", s, "원", "10000")],
+        [_calc_row("단독가구 1인 지급액",
+                   '<span data-out="single">%s</span> <span class="calc-flag" data-out="singleFlag">%s</span>'
+                   % (_won(a1), esc(f1))),
+         _calc_row("부부가구 1인당",
+                   '<span data-out="couple">%s</span> <span class="calc-flag" data-out="coupleFlag">%s</span>'
+                   % (_won(a2), esc(f2))),
+         _calc_row("부부가구 합계", '<span data-out="coupleTotal">%s</span>' % _won(t2), total=True)],
+        "2026년 선정기준액(단독 2,470,000원·부부 3,952,000원)과 기준연금액 349,700원(보건복지부고시 제2026-156호)으로 계산합니다. "
+        "선정기준액에서 소득인정액을 뺀 금액이 기준연금액보다 적으면 그 차액을, 차액이 기준연금액의 10%(34,970원) 이하면 34,970원을 지급합니다(기초연금법 시행령 제11조①). "
+        "부부가구는 각자 기준연금액의 20%를 먼저 감액한 279,760원이 출발점이고, 합산 하한은 69,940원입니다(법 제8조①·시행령 제11조②⑤). "
+        "소득인정액이 선정기준액을 넘으면 수급 대상에서 제외되며(법 제3조①), 국민연금 수급자는 국민연금 급여액에 따라 금액이 달라집니다(법 제5조⑤).")
+
+
+def calc_severance_average():
+    """평균임금 = (3개월 급여 + (상여+연차수당)×3/12) ÷ 92일, 퇴직금 = 1일 평균임금 × 30 × 근속."""
+    wage, bonus, leave, years = 3000000, 3000000, 0, 10
+    total3 = wage * 3 + (bonus + leave) * 3 / 12.0
+    day = total3 / 92.0
+    pay = _r(day * 30 * years)
+    base = _r((wage * 3 / 92.0) * 30 * years)
+    return _calc_shell(
+        "severance-average",
+        "마지막 3개월 월급과 연간 상여·연차수당을 넣으면 평균임금과 퇴직금이 얼마나 달라지는지 나옵니다.",
+        [_calc_field("월 급여(세전)", "wage", wage, "원", "100000"),
+         _calc_field("연간 상여금", "bonus", bonus, "원", "100000"),
+         _calc_field("연간 연차수당", "leave", leave, "원", "100000"),
+         _calc_field("근속 연수", "years", years, "년", "1")],
+        [_calc_row("1일 평균임금", '<span data-out="day">%s</span>' % _won(day)),
+         _calc_row("퇴직금(상여·연차수당 포함)", '<span data-out="pay">%s</span>' % _won(pay)),
+         _calc_row("퇴직금(상여·연차수당 없음)", '<span data-out="base">%s</span>' % _won(base)),
+         _calc_row("차이", '<span data-out="diff">%s</span>' % _won(pay - base), total=True)],
+        "퇴직 전 3개월 임금총액 ÷ 92일 = 1일 평균임금, × 30일 × (재직일수 ÷ 365)입니다. "
+        "상여금과 퇴직 전에 이미 발생한 연차수당은 연간 총액의 3/12만 임금총액에 넣습니다(고용노동부 예규 제96호·행정해석, 근로기준법 제2조 제1항 제6호). "
+        "3개월을 92일로 고정해 계산하므로 실제 총일수(89~92일)에 따라 몇만 원 차이가 날 수 있고, 1년 미만 근속은 퇴직금이 발생하지 않습니다.")
+
+
 CALC_WIDGETS = {
     "annual-leave": calc_annual_leave,
     "selective-25": calc_selective_25,
     "weekly-holiday": calc_weekly_holiday,
+    "severance-pay": calc_severance_pay,
+    "car-tax-2nd": calc_car_tax_2nd,
+    "basic-pension": calc_basic_pension,
+    "severance-average": calc_severance_average,
 }
 
 
