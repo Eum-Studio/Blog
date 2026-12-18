@@ -435,6 +435,12 @@ CALC_META = {
         "category": "FinanceApplication",
         "desc": "월 급여와 상여금·연차수당으로 1일 평균임금과 상여 반영 퇴직금 차이를 계산하는 무료 웹 도구입니다.",
     },
+    "health-insurance-2027": {
+        "title": "2027년 건강보험료·장기요양보험료 계산",
+        "app": "2027 건강보험료 계산기",
+        "category": "FinanceApplication",
+        "desc": "월 보수월액으로 2027년 건강보험료와 장기요양보험료 본인 부담분, 2026년 대비 증가액을 계산하는 무료 웹 도구입니다.",
+    },
 }
 
 
@@ -644,6 +650,36 @@ def calc_severance_average():
         "3개월을 92일로 고정해 계산하므로 실제 총일수(89~92일)에 따라 몇만 원 차이가 날 수 있고, 1년 미만 근속은 퇴직금이 발생하지 않습니다.")
 
 
+def _round_div(n, d):
+    """정수 나눗셈의 원 단위 반올림(.5는 올림) — 부동소수 오차 없이 계산한다."""
+    q, rem = divmod(int(n), int(d))
+    if rem * 2 >= d:
+        q += 1
+    return q
+
+
+def calc_health_insurance_2027():
+    """2027 건강보험료 = 보수월액 × 3.595%(7.19% ÷ 2), 장기요양보험료 = 건강보험료 × 13.90%(0.9994 ÷ 7.19)."""
+    wage = 3000000
+    health = _r(wage * 0.03595)
+    ltc = _round_div(health * 9994, 71900)      # 0.9994% ÷ 7.19% = 13.90%
+    ltc26 = _round_div(health * 9448, 71900)    # 0.9448% ÷ 7.19% = 13.14%
+    total = health + ltc
+    total26 = health + ltc26
+    return _calc_shell(
+        "health-insurance-2027",
+        "월 보수월액만 넣으면 2027년 건강보험료·장기요양보험료 본인 부담분과 2026년 대비 증가액이 나옵니다.",
+        [_calc_field("월 보수월액", "wage", wage, "원", "100000")],
+        [_calc_row("건강보험료(본인 3.595%)", '<span data-out="health">%s</span>' % _won(health)),
+         _calc_row("장기요양보험료(건강보험료의 13.90%)", '<span data-out="ltc">%s</span>' % _won(ltc)),
+         _calc_row("2026년 합계(장기요양 13.14%)", '<span data-out="total2026">%s</span>' % _won(total26)),
+         _calc_row("2027년 합계(본인 부담)", '<span data-out="total">%s</span>' % _won(total), total=True),
+         _calc_row("2026년 대비 증가", '<span data-out="diff">+%s</span>' % _won(total - total26))],
+        "월 보수월액 × 7.19% ÷ 2 = 건강보험료(본인 3.595%)이고, 장기요양보험료는 건강보험료 × 13.90%(2026년 13.14%)입니다(노인장기요양보험법 제9조). "
+        "건강보험료율 7.19%는 2027년 동결(국민건강보험법 시행령 제44조), 장기요양보험료율은 2026년 10월 30일 장기요양위원회 의결로 소득 대비 0.9994%(건강보험료 대비 13.90%)가 적용됩니다. "
+        "세전 보수월액 기준이며, 보수 외 소득·정산·경감·요양기관 단위 절사에 따라 고지서 금액은 몇 원 다를 수 있습니다.")
+
+
 CALC_WIDGETS = {
     "annual-leave": calc_annual_leave,
     "selective-25": calc_selective_25,
@@ -652,6 +688,7 @@ CALC_WIDGETS = {
     "car-tax-2nd": calc_car_tax_2nd,
     "basic-pension": calc_basic_pension,
     "severance-average": calc_severance_average,
+    "health-insurance-2027": calc_health_insurance_2027,
 }
 
 

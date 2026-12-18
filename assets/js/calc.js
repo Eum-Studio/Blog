@@ -40,6 +40,13 @@
     return Math.floor(x + 0.5);
   }
 
+  /* 정수 나눗셈의 원 단위 반올림(.5는 올림) — 부동소수 오차 없이 계산한다. */
+  function roundDiv(n, d) {
+    var q = Math.floor(n / d);
+    if ((n - q * d) * 2 >= d) q += 1;
+    return q;
+  }
+
   function severanceTax(pay, years) {
     var ded;
     if (years <= 5) ded = 1000000 * years;
@@ -211,6 +218,23 @@
       out(root, "term", won(termR));
       out(root, "edu", won(edu));
       out(root, "total", won(termR + edu));
+    },
+
+    /* 2027 건강보험료 = 보수월액 × 3.595%(7.19% ÷ 2), 장기요양 = 건강보험료 × 13.90%(0.9994 ÷ 7.19) */
+    "health-insurance-2027": function (root) {
+      var keys = ["health", "ltc", "total2026", "total", "diff"];
+      var wage = val(root, "wage");
+      if (!isFinite(wage) || wage <= 0) return clear(root, keys);
+      var health = r(wage * 0.03595);
+      var ltc = roundDiv(health * 9994, 71900);
+      var ltc26 = roundDiv(health * 9448, 71900);
+      var total = health + ltc;
+      var total26 = health + ltc26;
+      out(root, "health", won(health));
+      out(root, "ltc", won(ltc));
+      out(root, "total2026", won(total26));
+      out(root, "total", won(total));
+      out(root, "diff", "+" + won(total - total26));
     },
   };
 
