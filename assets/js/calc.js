@@ -236,6 +236,74 @@
       out(root, "total", won(total));
       out(root, "diff", "+" + won(total - total26));
     },
+
+    /* 월세 세액공제 = min(연간 월세, 한도) × 공제율 — 2026 한도 1,000만 vs 2027 한도 1,400만 */
+    "rent-tax-credit": function (root) {
+      var keys = ["cap2026", "credit2026", "cap2027", "credit2027", "diff"];
+      var rent = val(root, "rent"), rate = val(root, "rate");
+      if (!isFinite(rent) || !isFinite(rate) || rent < 0) return clear(root, keys);
+      var cap26 = Math.min(rent, 10000000);
+      var cap27 = Math.min(rent, 14000000);
+      var credit26 = roundDiv(cap26 * rate, 100);
+      var credit27 = roundDiv(cap27 * rate, 100);
+      var diff = credit27 - credit26;
+      out(root, "cap2026", won(cap26));
+      out(root, "credit2026", won(credit26));
+      out(root, "cap2027", won(cap27));
+      out(root, "credit2027", won(credit27));
+      out(root, "diff", (diff >= 0 ? "+" : "") + won(diff));
+    },
+
+    /* 국민연금 = 기준소득월액(천 원 미만 절사·상하한 410만~659만) × 2027년 5.0% / 2026년 4.75% */
+    "national-pension-2027": function (root) {
+      var keys = ["base", "employee2026", "employee", "diff", "total", "local"];
+      var income = val(root, "income");
+      if (!isFinite(income) || income < 0) return clear(root, keys);
+      var base = Math.min(Math.max(Math.floor(income / 1000) * 1000, 410000), 6590000);
+      var emp26 = roundDiv(base * 475, 10000);
+      var emp27 = roundDiv(base * 5, 100);
+      var total = emp27 * 2;
+      var local = roundDiv(base * 10, 100);
+      out(root, "base", won(base));
+      out(root, "employee2026", won(emp26));
+      out(root, "employee", won(emp27));
+      out(root, "diff", "+" + won(emp27 - emp26));
+      out(root, "total", won(total));
+      out(root, "local", won(local));
+    },
+
+    /* 혼인세액공제 = 1인 min(종합소득산출세액, 50만 원) + 지방소득세 10% */
+    "marriage-tax-credit": function (root) {
+      var keys = ["mineCredit", "spouseCredit", "local", "total"];
+      var mine = val(root, "mine"), spouse = val(root, "spouse");
+      if (!isFinite(mine) || !isFinite(spouse) || mine < 0 || spouse < 0) return clear(root, keys);
+      var mc = Math.min(500000, mine);
+      var sc = Math.min(500000, spouse);
+      var local = roundDiv(mc + sc, 10);
+      out(root, "mineCredit", won(mc));
+      out(root, "spouseCredit", won(sc));
+      out(root, "local", won(local));
+      out(root, "total", won(mc + sc + local));
+    },
+
+    /* 전세대출 보증기관 책임액 = 대출금 × 보증비율 — 2026년 비율과 2027년 1월 1일 비율 비교 */
+    "jeonse-guarantee-ratio": function (root) {
+      var keys = ["r26", "r27", "g26", "g27", "b26", "b27", "diff"];
+      var loan = val(root, "loan"), kind = val(root, "type");
+      if (!isFinite(loan) || !isFinite(kind) || loan < 0) return clear(root, keys);
+      var table = { 1: [80, 70], 2: [90, 80], 3: [80, 80], 4: [90, 90] };
+      var pair = table[Math.round(kind)] || [80, 70];
+      var r26 = pair[0], r27 = pair[1];
+      var g26 = roundDiv(loan * r26, 100);
+      var g27 = roundDiv(loan * r27, 100);
+      out(root, "r26", String(r26));
+      out(root, "r27", String(r27));
+      out(root, "g26", won(g26));
+      out(root, "g27", won(g27));
+      out(root, "b26", won(loan - g26));
+      out(root, "b27", won(loan - g27));
+      out(root, "diff", won(g27 - g26));
+    },
   };
 
   function init(root) {
