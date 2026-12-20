@@ -36,7 +36,7 @@ CBT_URL = "https://eum-studio.github.io/Prize/"
 CBT_NAME = "기출이음"
 YOUTUBE_URL = "https://www.youtube.com/channel/UCwHVXyWldxmwQq6mH-HA8TQ"
 YOUTUBE_NAME = "피치"
-TODAY = datetime.date(2026, 12, 13)
+TODAY = datetime.date(2026, 12, 21)
 
 # Google Analytics 4 — 계정 '이음' · 속성 '이음 통합 웹' · 웹 스트림 '이음 통합' (2026-12-14 개설)
 GA_MEASUREMENT_ID = "G-CE0N0MQ63E"
@@ -441,6 +441,42 @@ CALC_META = {
         "category": "FinanceApplication",
         "desc": "월 보수월액으로 2027년 건강보험료와 장기요양보험료 본인 부담분, 2026년 대비 증가액을 계산하는 무료 웹 도구입니다.",
     },
+    "rent-tax-credit": {
+        "title": "월세 세액공제 계산(2027 한도 1,400만)",
+        "app": "월세 세액공제 계산기",
+        "category": "FinanceApplication",
+        "desc": "연간 월세와 공제율로 2026년(한도 1,000만 원)과 2027년(한도 1,400만 원) 월세 세액공제액을 비교하는 무료 웹 도구입니다.",
+    },
+    "national-pension-2027": {
+        "title": "2027년 국민연금 보험료 계산",
+        "app": "2027 국민연금 보험료 계산기",
+        "category": "FinanceApplication",
+        "desc": "월 소득으로 2027년 국민연금 보험료(직장가입자 본인 5.0%·사업주 포함 10.0%·지역가입자 10.0%)와 2026년 대비 증가액을 계산하는 무료 웹 도구입니다.",
+    },
+    "marriage-tax-credit": {
+        "title": "결혼세액공제 계산(2026년 혼인신고)",
+        "app": "결혼세액공제 계산기",
+        "category": "FinanceApplication",
+        "desc": "나와 배우자의 종합소득산출세액으로 2026년 혼인신고 시 국세 50만 원(1인)과 지방소득세 10% 감소분을 계산하는 무료 웹 도구입니다.",
+    },
+    "jeonse-guarantee-ratio": {
+        "title": "전세대출 보증비율 책임액 비교(2027)",
+        "app": "전세대출 보증비율 계산기",
+        "category": "FinanceApplication",
+        "desc": "전세대출 금액과 대상·지역으로 2026년과 2027년 보증기관 책임액 및 은행 부담액을 비교하는 무료 웹 도구입니다.",
+    },
+    "fuel-tax-cut": {
+        "title": "유류세 인하 절감액 계산(2027년 1월 31일까지)",
+        "app": "유류세 인하 절감액 계산기",
+        "category": "FinanceApplication",
+        "desc": "유종과 주유량으로 2027년 1월 31일까지 유지되는 유류세 인하 리터당 인하액과 주유 절감액을 계산하는 무료 웹 도구입니다.",
+    },
+    "card-income-deduction": {
+        "title": "신용카드 소득공제 계산(자녀 수 한도)",
+        "app": "신용카드 소득공제 계산기",
+        "category": "FinanceApplication",
+        "desc": "총급여·자녀 수·결제수단별 사용액으로 2026년 귀속 신용카드 등 사용금액 소득공제액(기본한도·추가공제)을 계산하는 무료 웹 도구입니다.",
+    },
 }
 
 
@@ -680,6 +716,205 @@ def calc_health_insurance_2027():
         "세전 보수월액 기준이며, 보수 외 소득·정산·경감·요양기관 단위 절사에 따라 고지서 금액은 몇 원 다를 수 있습니다.")
 
 
+def calc_rent_tax_credit():
+    """월세 세액공제 = min(연간 월세, 한도) × 공제율 — 2026 한도 1,000만 vs 2027 한도 1,400만."""
+    rent, rate = 12000000, 17
+    cap26 = min(rent, 10000000)
+    cap27 = min(rent, 14000000)
+    credit26 = _round_div(cap26 * rate, 100)
+    credit27 = _round_div(cap27 * rate, 100)
+    diff = credit27 - credit26
+    return _calc_shell(
+        "rent-tax-credit",
+        "연간 월세와 적용 공제율을 넣으면 2026년 한도(1,000만 원)와 2027년 한도(1,400만 원)의 세액공제액을 비교합니다.",
+        [_calc_field("연간 월세", "rent", rent, "원", "100000"),
+         _calc_field("적용 공제율", "rate", "17", options=[
+             ("17", "17% (총급여 5,500만 이하·청년)"),
+             ("15", "15% (총급여 5,500만 초과)")])],
+        [_calc_row("2026년 공제대상 월세(한도 1,000만 원)", '<span data-out="cap2026">%s</span>' % _won(cap26)),
+         _calc_row("2026년 세액공제", '<span data-out="credit2026">%s</span>' % _won(credit26)),
+         _calc_row("2027년 공제대상 월세(한도 1,400만 원)", '<span data-out="cap2027">%s</span>' % _won(cap27)),
+         _calc_row("2027년 세액공제", '<span data-out="credit2027">%s</span>' % _won(credit27)),
+         _calc_row("2027년 증가액", '<span data-out="diff">%s%s</span>'
+                   % ("+" if diff >= 0 else "", _won(diff)), total=True)],
+        "공제대상 월세 = 연간 지급한 월세 중 한도(2026년 1,000만 원·2027년 1,400만 원) 이내 금액이고, 세액공제액 = 공제대상 월세 × 공제율(15% 또는 17%)입니다. "
+        "2027년 1월 1일 이후 지급하는 월세분부터 새 한도가 적용됩니다(2026년에 낸 월세는 종전 1,000만 원 한도, 조세특례제한법 부칙). "
+        "청년(대통령령으로 정하는 15~34세)은 2027~2029년 지급분에 소득구간과 관계없이 17%가 적용됩니다. "
+        "총급여 8,000만 원(종합소득금액 7,000만 원) 이하·무주택 세대주 등 요건을 모두 갖춘 경우가 대상이며, 실제 공제액은 결정세액 한도 내에서 정해집니다.")
+
+
+def calc_national_pension_2027():
+    """국민연금 = 기준소득월액(천 원 미만 절사, 상·하한 410만~659만) × 2027년 5.0% / 2026년 4.75%."""
+    income = 3000000
+    base = min(max((int(income) // 1000) * 1000, 410000), 6590000)
+    emp26 = _round_div(base * 475, 10000)
+    emp27 = _round_div(base * 5, 100)
+    total = emp27 * 2
+    local = _round_div(base * 10, 100)
+    return _calc_shell(
+        "national-pension-2027",
+        "월 소득만 넣으면 2027년 국민연금 보험료와 2026년 대비 증가액이 나옵니다.",
+        [_calc_field("월 소득(기준소득월액 전)", "income", income, "원", "100000")],
+        [_calc_row("기준소득월액(상·하한 410만~659만 적용)", '<span data-out="base">%s</span>' % _won(base)),
+         _calc_row("2026년 직장가입자 본인(4.75%)", '<span data-out="employee2026">%s</span>' % _won(emp26)),
+         _calc_row("2027년 직장가입자 본인(5.0%)", '<span data-out="employee">%s</span>' % _won(emp27)),
+         _calc_row("2026년 대비 증가", '<span data-out="diff">+%s</span>' % _won(emp27 - emp26)),
+         _calc_row("2027년 사업주 포함 합계(10.0%)", '<span data-out="total">%s</span>' % _won(total), total=True),
+         _calc_row("2027년 지역가입자 본인(10.0%)", '<span data-out="local">%s</span>' % _won(local))],
+        "기준소득월액 = 신고한 소득월액에서 천 원 미만을 절사한 금액이며, 2026년 7월~2027년 6월 적용 하한 41만 원·상한 659만 원(보건복지부고시 제2026-31호)을 적용했습니다. "
+        "2027년 국민연금 보험료율은 10.0%로 직장가입자는 근로자·사업주가 각각 5.0%를 부담하고, 지역가입자는 본인이 10.0%를 부담합니다(국민연금법 제88조·부칙 제4조, 법률 제20903호). "
+        "2027년 1월분 보험료부터 적용되고, 1년에 한 번 7월 정기결정된 기준소득월액을 쓰므로 실제 급여명세서 공제액은 다를 수 있습니다.")
+
+
+def calc_marriage_tax_credit():
+    """혼인세액공제 = 1인 min(종합소득산출세액, 50만 원) + 지방소득세 10%."""
+    mine, spouse = 800000, 600000
+    mc = min(500000, mine)
+    sc = min(500000, spouse)
+    local = _round_div(mc + sc, 10)
+    total = mc + sc + local
+    return _calc_shell(
+        "marriage-tax-credit",
+        "나와 배우자의 종합소득산출세액을 넣으면 2026년 혼인신고 때 줄어드는 국세·지방세를 계산합니다.",
+        [_calc_field("내 종합소득산출세액", "mine", mine, "원", "100000"),
+         _calc_field("배우자 종합소득산출세액", "spouse", spouse, "원", "100000")],
+        [_calc_row("내 국세 세액공제(1인 최대 50만 원)", '<span data-out="mineCredit">%s</span>' % _won(mc)),
+         _calc_row("배우자 국세 세액공제(1인 최대 50만 원)", '<span data-out="spouseCredit">%s</span>' % _won(sc)),
+         _calc_row("지방소득세 감소(국세 공제액의 10%)", '<span data-out="local">%s</span>' % _won(local)),
+         _calc_row("합계 절감(국세+지방세)", '<span data-out="total">%s</span>' % _won(total), total=True)],
+        "혼인세액공제 = 1인당 종합소득산출세액에서 50만 원(조세특례제한법 제92조 제1항)이고, 낼 세금이 50만 원보다 적으면 그 세금까지만 공제합니다(이월 없음). "
+        "지방소득세 감소는 소득세 세액공제액의 10%를 개인지방소득세에서 공제·감면하는 지방세특례제한법 제167조의2를 적용한 값입니다. "
+        "다른 세액공제·감면, 결정세액, 지방세 과세표준에 따라 실제 감소액은 달라질 수 있으며, 배우자에게 소득이 없으면 배우자 몫은 0원입니다.")
+
+
+def calc_jeonse_guarantee_ratio():
+    """전세대출 보증기관 책임액 = 대출금 × 보증비율 — 2026년 비율과 2027년 1월 1일 비율 비교."""
+    loan, kind = 200000000, 1
+    ratios = {1: (80, 70), 2: (90, 80), 3: (80, 80), 4: (90, 90)}
+    r26, r27 = ratios[int(kind)]
+    g26 = _round_div(loan * r26, 100)
+    g27 = _round_div(loan * r27, 100)
+    b26 = loan - g26
+    b27 = loan - g27
+    diff = g27 - g26
+    return _calc_shell(
+        "jeonse-guarantee-ratio",
+        "전세대출 금액과 대상·지역을 고르면 2026년과 2027년 보증비율에 따른 책임액 차이를 보여 줍니다.",
+        [_calc_field("전세대출 금액", "loan", loan, "원", "1000000"),
+         _calc_field("대상·지역", "type", "1", options=[
+             ("1", "1주택자·수도권/규제지역"),
+             ("2", "1주택자·그 외 지역"),
+             ("3", "무주택자·수도권/규제지역"),
+             ("4", "무주택자·그 외 지역")])],
+        [_calc_row("2026년 보증비율", '<span data-out="r26">%d</span>%%' % r26),
+         _calc_row("2027년 보증비율", '<span data-out="r27">%d</span>%%' % r27),
+         _calc_row("2026년 보증기관 책임액", '<span data-out="g26">%s</span>' % _won(g26)),
+         _calc_row("2027년 보증기관 책임액", '<span data-out="g27">%s</span>' % _won(g27)),
+         _calc_row("은행 부담(2026 → 2027)", '<span data-out="b26">%s</span> → <span data-out="b27">%s</span>'
+                   % (_won(b26), _won(b27))),
+         _calc_row("보증기관 책임액 변화", '<span data-out="diff">%s</span>' % _won(diff), total=True)],
+        "보증비율은 대출금 가운데 보증기관(HF·HUG·SGI)이 책임지는 비율입니다. 2026년(수도권·규제지역 80%·그 외 90%)과 2027년 1월 1일부터 바뀌는 비율(1주택자 수도권·규제지역 70%·그 외 80%, 무주택자 현행 유지)을 적용했습니다. "
+        "비율이 낮아져도 대출 한도가 같은 비율로 줄어드는 것은 아니며, 실제 보증한도·대출 한도·금리는 보증기관 상품 한도, 소득 심사, 차주단위 DSR과 은행 심사에 따라 정해집니다. "
+        "2027년 비율은 금융위원회 「부동산 시장 안정을 위한 금융 종합대책」(2026.8.13) 기준이고, 보증기관 내규 개정에 따라 세부 적용 시점은 달라질 수 있습니다.")
+
+
+def calc_fuel_tax_cut():
+    """유류세 인하 절감액 = 주유량 × 리터당 인하액(부가가치세 포함) — 재정경제부 2026.11.11 기준."""
+    fuel, liters = 1, 50
+    # 1 휘발유: 820→698원(15%), 2 경유: 581→436원(25%), 3 LPG 부탄: 203→152원(25%)
+    table = {1: (820, 698, 15), 2: (581, 436, 25), 3: (203, 152, 25)}
+    before, after, rate = table[int(fuel)]
+    cut = before - after
+    save = int(liters) * cut
+    return _calc_shell(
+        "fuel-tax-cut",
+        "유종과 주유량을 넣으면 리터당 유류세 인하액과 2027년 1월 31일까지 아끼는 금액이 나옵니다.",
+        [_calc_field("유종", "fuel", "1", options=[
+            ("1", "휘발유 (15% 인하)"),
+            ("2", "경유 (25% 인하)"),
+            ("3", "LPG 부탄 (25% 인하)")]),
+         _calc_field("주유량", "liters", liters, "L", "1")],
+        [_calc_row("리터당 유류세(부가세 포함·인하 전 → 인하 후)",
+                   '<span data-out="before">%s</span> → <span data-out="after">%s</span>'
+                   % (_won(before), _won(after))),
+         _calc_row('리터당 인하액(<b data-out="rate">%d</b>%% 인하)' % rate,
+                   '<span data-out="cut">%s</span>' % _won(cut)),
+         _calc_row('주유 <b data-out="literslabel">%s</b>L 절감액' % _num(liters),
+                   '<span data-out="save">%s</span>' % _won(save)),
+         _calc_row("2027년 2월 1일 인하 종료 시 부담 증가(같은 주유량)",
+                   '<span data-out="revert">+%s</span>' % _won(save), total=True)],
+        "부가가치세 10%를 포함한 리터당 유류세 기준입니다(재정경제부 「12월 이후 유류세 운용방안」 2026.11.11). "
+        "휘발유 820원 → 698원, 경유 581원 → 436원, LPG 부탄 203원 → 152원이며 2026년 12월 1일~2027년 1월 31일 적용됩니다(LPG 부탄의 법령상 탄력세율은 kg당 275원 → 206원). "
+        "2027년 2월 1일 이후에도 인하를 연장하지 않으면 법정 세율로 돌아가 같은 주유량만큼 부담이 늘어납니다. "
+        "실제 주유 가격은 국제유가·정유사·주유소 마진에 따라 달라지며, 이 계산은 세금 차이만 보여 줍니다.")
+
+
+def _card_income_deduction(salary, kids, card, debit, market, culture):
+    """조세특례제한법 제126조의2 — 최저사용금액 25%, 공제율, 자녀 수 기본한도(제10항), 추가공제(제11항)."""
+    salary, card, debit, market, culture = int(salary), int(card), int(debit), int(market), int(culture)
+    kids = max(0, min(int(kids), 2))
+    over70 = salary > 70000000
+    th = _round_div(salary * 25, 100)
+    if over70:
+        culture = 0   # 총급여 7천만 원 초과자는 문화체육 사용분 우대(30%) 미적용
+    total_use = card + debit + market + culture
+    if over70:
+        base_cap = (2500000, 2750000, 3000000)[kids]
+        extra_cap = 2000000
+    else:
+        base_cap = (3000000, 3500000, 4000000)[kids]
+        extra_cap = 3000000
+    raw = 0
+    if total_use > th:
+        if th <= card:
+            th_ded = _round_div(th * 15, 100)
+        elif th <= card + debit + culture:
+            th_ded = _round_div(card * 15, 100) + _round_div((th - card) * 30, 100)
+        else:
+            th_ded = (_round_div(card * 15, 100) + _round_div((debit + culture) * 30, 100)
+                      + _round_div((th - card - debit - culture) * 40, 100))
+        gross = (_round_div(market * 40, 100) + _round_div(culture * 30, 100)
+                 + _round_div(debit * 30, 100) + _round_div(card * 15, 100))
+        raw = max(gross - th_ded, 0)
+    base = min(raw, base_cap)
+    extra = 0
+    if raw > base_cap:
+        extra_src = min(_round_div(market * 40, 100) + _round_div(culture * 30, 100), extra_cap)
+        extra = min(raw - base_cap, extra_src)
+    return {"over70": over70, "kids": kids, "threshold": th, "basecap": base_cap, "raw": raw,
+            "extra": extra, "total": base + extra}
+
+
+def calc_card_income_deduction():
+    """신용카드 등 사용금액 소득공제 — 2026년 귀속 자녀 수별 기본한도(350만·400만 원) 포함."""
+    salary, kids, card, debit, market, culture = 50000000, 2, 20000000, 5000000, 0, 0
+    r = _card_income_deduction(salary, kids, card, debit, market, culture)
+    kids_label = ("없음", "1명", "2명 이상")[r["kids"]]
+    flag = "한도 이내" if r["raw"] < r["basecap"] else "한도 적용"
+    return _calc_shell(
+        "card-income-deduction",
+        "총급여·자녀 수와 결제수단별 사용액을 넣으면 2026년 귀속 신용카드 등 소득공제액이 나옵니다. 문화체육 사용분은 총급여 7천만 원 이하만 반영합니다.",
+        [_calc_field("총급여", "salary", salary, "원", "100000"),
+         _calc_field("자녀등 수", "kids", "2", options=[
+             ("0", "없음"), ("1", "1명"), ("2", "2명 이상")]),
+         _calc_field("신용카드", "card", card, "원", "100000"),
+         _calc_field("직불·현금영수증", "debit", debit, "원", "100000"),
+         _calc_field("전통시장·대중교통", "market", market, "원", "100000"),
+         _calc_field("문화체육", "culture", culture, "원", "100000")],
+        [_calc_row("최저사용금액(총급여의 25%)", '<span data-out="threshold">%s</span>' % _won(r["threshold"])),
+         _calc_row('기본한도(자녀등 <b data-out="kidlabel">%s</b>)' % kids_label,
+                   '<span data-out="basecap">%s</span>' % _won(r["basecap"])),
+         _calc_row("한도 적용 전 공제액", '<span data-out="raw">%s</span>' % _won(r["raw"])),
+         _calc_row("한도 초과 추가공제(전통시장·대중교통 등)", '<span data-out="extra">%s</span>' % _won(r["extra"])),
+         _calc_row("최종 소득공제액",
+                   '<span data-out="total">%s</span> <span class="calc-flag" data-out="capflag">%s</span>'
+                   % (_won(r["total"]), esc(flag)), total=True)],
+        "최저사용금액 = 총급여 × 25%이고, 이를 넘는 사용액에 공제율(신용카드 15%, 직불·현금영수증 30%, 전통시장·대중교통 40%, 문화체육 30%)을 곱한 뒤 최저사용금액에 해당하는 부분(같은 비율)을 빼 계산합니다(조세특례제한법 제126조의2 제2항). "
+        "기본한도는 총급여 7천만 원 이하일 때 자녀등이 없으면 300만 원, 1명 350만 원, 2명 이상 400만 원이고(제10항), 7천만 원을 넘으면 250만·275만·300만 원입니다. "
+        "기본한도를 넘는 공제액은 전통시장·대중교통(+7천만 원 이하 문화체육) 공제액을 한도로 추가 공제합니다(제11항, 7천만 원 이하 300만 원·초과 200만 원). "
+        "총급여 7천만 원 초과 시 문화체육 사용분은 이 계산에서 반영하지 않으며(결제수단별 사용액에 합산), 원 단위 반올림으로 실제 연말정산·국세청 간소화 자료와 1원 차이가 날 수 있습니다.")
+
+
 CALC_WIDGETS = {
     "annual-leave": calc_annual_leave,
     "selective-25": calc_selective_25,
@@ -689,6 +924,12 @@ CALC_WIDGETS = {
     "basic-pension": calc_basic_pension,
     "severance-average": calc_severance_average,
     "health-insurance-2027": calc_health_insurance_2027,
+    "rent-tax-credit": calc_rent_tax_credit,
+    "national-pension-2027": calc_national_pension_2027,
+    "marriage-tax-credit": calc_marriage_tax_credit,
+    "jeonse-guarantee-ratio": calc_jeonse_guarantee_ratio,
+    "fuel-tax-cut": calc_fuel_tax_cut,
+    "card-income-deduction": calc_card_income_deduction,
 }
 
 

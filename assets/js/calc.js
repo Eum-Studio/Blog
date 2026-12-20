@@ -304,6 +304,73 @@
       out(root, "b27", won(loan - g27));
       out(root, "diff", won(g27 - g26));
     },
+
+    /* 유류세 인하 절감액 = 주유량 × 리터당 인하액(부가세 포함) — 휘발유 122·경유 145·부탄 51원 */
+    "fuel-tax-cut": function (root) {
+      var keys = ["before", "after", "rate", "cut", "save", "revert"];
+      var fuel = val(root, "fuel"), liters = val(root, "liters");
+      if (!isFinite(fuel) || !isFinite(liters) || liters < 0) return clear(root, keys);
+      var table = { 1: [820, 698, 15], 2: [581, 436, 25], 3: [203, 152, 25] };
+      var row = table[Math.round(fuel)] || [820, 698, 15];
+      var before = row[0], after = row[1], rate = row[2];
+      var cut = before - after;
+      var save = Math.floor(liters) * cut;
+      out(root, "before", won(before));
+      out(root, "after", won(after));
+      out(root, "rate", String(rate));
+      out(root, "cut", won(cut));
+      out(root, "save", won(save));
+      out(root, "revert", "+" + won(save));
+      out(root, "literslabel", num(liters));
+    },
+
+    /* 신용카드 등 소득공제 — 최저사용금액 25%, 공제율, 제10항 자녀 수 기본한도, 제11항 추가공제 */
+    "card-income-deduction": function (root) {
+      var keys = ["threshold", "kidlabel", "basecap", "raw", "extra", "total", "capflag"];
+      var salary = val(root, "salary"), kids = val(root, "kids"), card = val(root, "card");
+      var debit = val(root, "debit"), market = val(root, "market"), culture = val(root, "culture");
+      if (!isFinite(salary) || !isFinite(kids) || !isFinite(card) || !isFinite(debit) ||
+          !isFinite(market) || !isFinite(culture) || salary < 0 || card < 0 || debit < 0 || market < 0 || culture < 0) {
+        return clear(root, keys);
+      }
+      var k = Math.round(kids);
+      if (k < 0) k = 0;
+      if (k > 2) k = 2;
+      var over70 = salary > 70000000;
+      var th = roundDiv(salary * 25, 100);
+      if (over70) culture = 0;
+      var totalUse = card + debit + market + culture;
+      var baseCap = (over70 ? [2500000, 2750000, 3000000] : [3000000, 3500000, 4000000])[k];
+      var extraCap = over70 ? 2000000 : 3000000;
+      var raw = 0;
+      if (totalUse > th) {
+        var thDed;
+        if (th <= card) {
+          thDed = roundDiv(th * 15, 100);
+        } else if (th <= card + debit + culture) {
+          thDed = roundDiv(card * 15, 100) + roundDiv((th - card) * 30, 100);
+        } else {
+          thDed = roundDiv(card * 15, 100) + roundDiv((debit + culture) * 30, 100)
+                + roundDiv((th - card - debit - culture) * 40, 100);
+        }
+        var gross = roundDiv(market * 40, 100) + roundDiv(culture * 30, 100)
+                  + roundDiv(debit * 30, 100) + roundDiv(card * 15, 100);
+        raw = Math.max(gross - thDed, 0);
+      }
+      var base = Math.min(raw, baseCap);
+      var extra = 0;
+      if (raw > baseCap) {
+        var extraSrc = Math.min(roundDiv(market * 40, 100) + roundDiv(culture * 30, 100), extraCap);
+        extra = Math.min(raw - baseCap, extraSrc);
+      }
+      out(root, "threshold", won(th));
+      out(root, "kidlabel", k === 0 ? "없음" : (k === 1 ? "1명" : "2명 이상"));
+      out(root, "basecap", won(baseCap));
+      out(root, "raw", won(raw));
+      out(root, "extra", won(extra));
+      out(root, "total", won(base + extra));
+      out(root, "capflag", raw < baseCap ? "한도 이내" : "한도 적용");
+    },
   };
 
   function init(root) {
