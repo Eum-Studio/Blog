@@ -36,7 +36,7 @@ CBT_URL = "https://eum-studio.github.io/Prize/"
 CBT_NAME = "기출이음"
 YOUTUBE_URL = "https://www.youtube.com/channel/UCwHVXyWldxmwQq6mH-HA8TQ"
 YOUTUBE_NAME = "피치"
-TODAY = datetime.date(2026, 12, 22)
+TODAY = datetime.date(2026, 12, 23)
 
 # Google Analytics 4 — 계정 '이음' · 속성 '이음 통합 웹' · 웹 스트림 '이음 통합' (2026-12-14 개설)
 GA_MEASUREMENT_ID = "G-CE0N0MQ63E"
@@ -482,6 +482,18 @@ CALC_META = {
         "app": "2027 연봉 실수령액 계산기",
         "category": "FinanceApplication",
         "desc": "연봉과 월 비과세 식대를 넣으면 2027년 1월 4대보험 요율(국민연금 5.0%·건강보험 3.595%·장기요양 13.90%·고용보험 0.9%)과 근로소득 간이세액표 1인 기준으로 월 실수령액을 계산하는 무료 웹 도구입니다.",
+    },
+    "electric-mat-bill": {
+        "title": "전기장판 전기세 계산(주택용 저압 누진 1~3단계)",
+        "app": "전기장판 전기세 계산기",
+        "category": "UtilitiesApplication",
+        "desc": "소비전력과 하루 사용 시간, 기존 월 사용량을 넣으면 2026년 4분기 주택용 전력(저압) 누진요금과 기후환경요금·연료비조정요금·부가가치세·전력산업기반기금을 반영해 전기장판의 추가 월 요금을 계산하는 무료 웹 도구입니다.",
+    },
+    "gym-refund": {
+        "title": "헬스장 중도해지 환불액 계산(10% 위약금)",
+        "app": "헬스장 중도해지 환불 계산기",
+        "category": "FinanceApplication",
+        "desc": "총 계약금액과 계약 일수, 이용 일수를 넣으면 소비자분쟁해결기준(체육시설업)과 방문판매법의 이용일수 비례 공제와 총 계약금액 10% 위약금으로 법정 환불액을 계산하는 무료 웹 도구입니다.",
     },
 }
 
@@ -1031,6 +1043,112 @@ def calc_net_pay_2027():
         "연봉 1억 2,000만 원(월 1,000만 원)까지 계산하며, 상여·연말정산·부양가족 수·80%·120% 선택에 따라 실제 급여명세서와 달라질 수 있습니다.")
 
 
+# 전기장판 전기세 위젯 — 한전 주택용 전력(저압, 기타계절) 2026년 4분기 기준.
+# 사용량을 0.1kWh 단위(tenths)로 두고 정수로 계산한다(calc.js 와 같은 식·같은 끝수 처리).
+def _round_div(n, d):
+    """0 이상 정수의 원 단위 반올림(.5는 올림) — calc.js 의 roundDiv() 와 같다."""
+    return (2 * n + d) // (2 * d)
+
+
+def _kepco_bill(tenths):
+    """월 사용량(0.1kWh 단위) → 주택용 전력(저압) 청구액(원). 기본요금·전력량요금·기후환경·연료비조정 → 부가세 10% → 기금 2.7% → 10원 미만 절사."""
+    if tenths <= 0:
+        return {"base": 0, "total": 0}
+    base = 910 if tenths <= 2000 else (1600 if tenths <= 4000 else 7300)
+    b1 = min(tenths, 2000)
+    b2 = max(0, min(tenths, 4000) - 2000)
+    b3 = max(0, min(tenths, 10000) - 4000)
+    b4 = max(0, tenths - 10000)
+    # 0.1kWh × 단가(원/kWh×10) ÷ 100 = 원 (전력량요금은 원 미만 절사)
+    energy = (b1 * 1200 + b2 * 2146 + b3 * 3073 + b4 * 7362) // 100
+    climate = (tenths * 9) // 10          # 기후환경요금 9.0원/kWh, 원 미만 절사
+    fuel = (tenths * 5) // 10             # 연료비조정요금 +5.0원/kWh(2026년 4분기), 원 미만 절사
+    subtotal = base + energy + climate + fuel
+    vat = (subtotal * 10 + 50) // 100            # 부가가치세 10%, 원 미만 4사5입
+    fund = (subtotal * 27 // 10000) * 10         # 전력산업기반기금 2.7%, 10원 미만 절사
+    total = ((subtotal + vat + fund) // 10) * 10  # 청구금액 10원 미만 절사
+    return {"base": base, "total": total}
+
+
+def _electric_mat_calc(watts, hours, base_kwh):
+    """소비전력·하루 시간·기존 월 사용량 → 추가 사용량(0.1kWh), 월 합계, 1kWh당 부담, 기본요금, 추가 월 요금."""
+    watts = min(max(watts, 0.0), 10000.0)
+    hours = min(max(hours, 0.0), 24.0)
+    base_kwh = min(max(base_kwh, 0.0), 5000.0)
+    add_t = _r(watts * hours * 30 / 100.0)      # W × 시간 × 30일 ÷ 100 = 0.1kWh 단위
+    base_t = _r(base_kwh * 10)
+    total_t = base_t + add_t
+    before = _kepco_bill(base_t)
+    after = _kepco_bill(total_t)
+    if total_t <= 2000:
+        tier_t = 1340
+    elif total_t <= 4000:
+        tier_t = 2286
+    else:
+        tier_t = 3213
+    # (전력량요금 + 기후환경 9.0 + 연료비조정 5.0) × 1.10 × 1.027, 원 단위 반올림
+    rate = (tier_t * 11297 + 50000) // 100000
+    return {"add_t": add_t, "total_t": total_t, "rate": rate,
+            "extra": after["total"] - before["total"],
+            "base_before": before["base"], "base_after": after["base"]}
+
+
+def calc_electric_mat_bill():
+    """전기장판 전기세 — 한전 주택용 전력(저압) 누진 1~3단계 + 기후환경·연료비조정·부가세·기금."""
+    watts, hours, base_kwh = 100, 8, 100
+    c = _electric_mat_calc(watts, hours, base_kwh)
+    if c["base_before"] == 0:
+        basefee = "0원 → %s" % _won(c["base_after"])
+    elif c["base_before"] == c["base_after"]:
+        basefee = "%s 유지" % _won(c["base_before"])
+    else:
+        basefee = "%s → %s" % (_won(c["base_before"]), _won(c["base_after"]))
+    return _calc_shell(
+        "electric-mat-bill",
+        "소비전력과 하루 사용 시간, 기존 월 사용량을 넣으면 2026년 4분기 주택용 전력(저압) 누진요금으로 전기장판이 더하는 월 요금이 나옵니다. 한 달 30일 기준입니다.",
+        [_calc_field("소비전력", "watts", watts, "W", "10"),
+         _calc_field("하루 사용 시간", "hours", hours, "시간", "1"),
+         _calc_field("기존 월 사용량", "basekwh", base_kwh, "kWh", "10")],
+        [_calc_row("추가 사용량(30일)", '<span data-out="add">%s kWh</span>' % _num(c["add_t"] / 10.0)),
+         _calc_row("월 합계 사용량", '<span data-out="total">%s kWh</span>' % _num(c["total_t"] / 10.0)),
+         _calc_row("1kWh당 부담(합산 구간 기준)", '<span data-out="rate">%s</span>' % _won(c["rate"])),
+         _calc_row("기본요금", '<span data-out="basefee">%s</span>' % basefee),
+         _calc_row("추가 월 요금", '<span data-out="extra">%s%s</span>'
+                   % ("+" if c["extra"] > 0 else "", _won(c["extra"])), total=True)],
+        "한 달 30일 기준으로 소비전력(W) × 하루 사용 시간 × 30일 ÷ 1,000의 추가 사용량을 계산하고, 기존 월 사용량과 합친 사용량의 한전 주택용 전력(저압) 청구액에서 기존 청구액을 뺍니다. "
+        "기본요금은 합산 사용량이 속한 구간의 금액(200kWh 이하 910원·201~400kWh 1,600원·400kWh 초과 7,300원) 하나만 부과하며, 구간 경계를 넘으면 차액이 함께 반영됩니다. "
+        "전력량요금은 200kWh까지 120.0원, 201~400kWh 214.6원, 400kWh 초과 307.3원/kWh(7~8월 하계는 300·450kWh 경계, 12~2월·7~8월 1,000kWh 초과분은 736.2원/kWh)이고, "
+        "여기에 기후환경요금 9.0원/kWh와 2026년 4분기 연료비조정단가 +5.0원/kWh를 더한 전기요금계에 부가가치세 10%(원 미만 4사5입)와 전력산업기반기금 2.7%(10원 미만 절사)를 붙인 뒤 10원 미만을 버립니다. "
+        "1kWh당 부담은 합산 사용량이 속한 구간의 (전력량요금 + 9.0 + 5.0) × 1.10 × 1.027을 원 단위로 반올림한 값이고, 기본요금 변동분은 추가 월 요금에 따로 반영됩니다. "
+        "기타계절(1~6월·9~12월) 주택용 저압 기준이며 복지할인·대가족 할인·검침일 일할 계산·TV수신료는 반영하지 않았습니다.")
+
+
+def calc_gym_refund():
+    """헬스장 중도해지 환불 — 소비자분쟁해결기준 체육시설업(이용일수 비례 + 총 이용금액 10% 위약금)."""
+    contract, total_days, used_days = 360000, 180, 60
+    penalty = _round_div(contract * 10, 100)
+    used_amt = _round_div(contract * used_days, total_days)
+    refund = max(contract - used_amt - penalty, 0)
+    pre = max(contract - penalty, 0)
+    pct = _round_div(refund * 1000, contract) / 10.0
+    return _calc_shell(
+        "gym-refund",
+        "총 계약금액과 계약 일수, 이용 일수를 넣으면 소비자분쟁해결기준의 이용일수 비례 공제액과 10% 위약금을 빼고 법정 환불액이 나옵니다.",
+        [_calc_field("총 계약금액", "contract", contract, "원", "10000"),
+         _calc_field("계약 기간", "total", total_days, "일", "1"),
+         _calc_field("이용 일수", "used", used_days, "일", "1")],
+        [_calc_row("해지 시점", '<span data-out="stage">개시 후 해지</span>'),
+         _calc_row("이용일수 비례 공제액", '<span data-out="usedamt">%s</span>' % _won(used_amt)),
+         _calc_row("위약금(총 계약금액의 10%)", '<span data-out="penalty">%s</span>' % _won(penalty)),
+         _calc_row("법정 환불액", '<span data-out="refund">%s</span>' % _won(refund), total=True),
+         _calc_row("개시 전 해지 시 환불액", '<span data-out="pre">%s</span>' % _won(pre)),
+         _calc_row("환불 비율", '<span data-out="pct">%s%%</span>' % _num(pct))],
+        "총 계약금액(결제금액, 보증금 제외)에서 해지 의사가 사업자에게 도달한 날까지의 이용일수에 해당하는 금액과 위약금(총 계약금액의 10%)을 뺀 금액입니다. "
+        "공정거래위원회 「소비자분쟁해결기준」 체육시설업(2025.12.18. 개정 제2025-14호)과 방문판매 등에 관한 법률 제32조·공정거래위원회 고시 제2019-9호(헬스·피트니스업 위약금 상한 총계약대금의 10%)의 소비자 귀책 기준입니다. "
+        "계약 기간 원 단위·이용일수 비례 공제액은 원 단위 반올림(.5는 올림)입니다. 이용 일수 0일이면 개시 전 해지로 위약금만 공제하고, 이용 일수가 계약 기간 이상이면 환불액은 0원입니다. "
+        "사업자 귀책 사유면 같은 공제액에 위약금 10%를 빼는 대신 더합니다. 이용 횟수제 계약, 계약서 특약, 사은품 가액, 환불 지연이자(연 15%)에 따라 달라질 수 있습니다.")
+
+
 CALC_WIDGETS = {
     "annual-leave": calc_annual_leave,
     "selective-25": calc_selective_25,
@@ -1047,6 +1165,8 @@ CALC_WIDGETS = {
     "fuel-tax-cut": calc_fuel_tax_cut,
     "card-income-deduction": calc_card_income_deduction,
     "net-pay-2027": calc_net_pay_2027,
+    "electric-mat-bill": calc_electric_mat_bill,
+    "gym-refund": calc_gym_refund,
 }
 
 

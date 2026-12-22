@@ -125,6 +125,24 @@
     return r(nat) + r(nat * 0.1);
   }
 
+  /* 주택용 전력(저압) 2026년 4분기 — 월 사용량(0.1kWh) → 청구액(원). build.py 의 _kepco_bill() 과 같다. */
+  function kepcoBill(t) {
+    if (t <= 0) return { base: 0, total: 0 };
+    var base = t <= 2000 ? 910 : (t <= 4000 ? 1600 : 7300);
+    var b1 = Math.min(t, 2000);
+    var b2 = Math.max(0, Math.min(t, 4000) - 2000);
+    var b3 = Math.max(0, Math.min(t, 10000) - 4000);
+    var b4 = Math.max(0, t - 10000);
+    var energy = Math.floor((b1 * 1200 + b2 * 2146 + b3 * 3073 + b4 * 7362) / 100);
+    var climate = Math.floor(t * 9 / 10);
+    var fuel = Math.floor(t * 5 / 10);
+    var subtotal = base + energy + climate + fuel;
+    var vat = Math.floor((subtotal * 10 + 50) / 100);
+    var fund = Math.floor(subtotal * 27 / 10000) * 10;
+    var total = Math.floor((subtotal + vat + fund) / 10) * 10;
+    return { base: base, total: total };
+  }
+
   var RULES = {
     /* 월 통상임금 ÷ 209 × 8 = 1일 수당, × 남은 연차 일수 = 정산액 */
     "annual-leave": function (root) {
@@ -460,6 +478,53 @@
       out(root, "net20", won(b.net));
       var d = b.net - a.net;
       out(root, "diff20", (d > 0 ? "+" : "") + won(d));
+    },
+
+    /* 전기장판 전기세 — 주택용(저압) 누진 1~3단계 + 기후환경 9.0 + 연료비조정 +5.0 + 부가세 10% + 기금 2.7% */
+    "electric-mat-bill": function (root) {
+      var keys = ["add", "total", "rate", "basefee", "extra"];
+      var w = val(root, "watts"), h = val(root, "hours"), base = val(root, "basekwh");
+      if (!isFinite(w) || !isFinite(h) || !isFinite(base) || w < 0 || h < 0 || base < 0) return clear(root, keys);
+      if (w > 10000) w = 10000;
+      if (h > 24) h = 24;
+      if (base > 5000) base = 5000;
+      var addT = r(w * h * 30 / 100);
+      var baseT = r(base * 10);
+      var totalT = baseT + addT;
+      var a = kepcoBill(baseT), b = kepcoBill(totalT);
+      var rateT = totalT <= 2000 ? 1340 : (totalT <= 4000 ? 2286 : 3213);
+      var rate = Math.floor((rateT * 11297 + 50000) / 100000);
+      out(root, "add", num(addT / 10) + " kWh");
+      out(root, "total", num(totalT / 10) + " kWh");
+      out(root, "rate", won(rate));
+      out(root, "basefee", a.base === 0 ? "0원 → " + won(b.base)
+        : (a.base === b.base ? won(a.base) + " 유지" : won(a.base) + " → " + won(b.base)));
+      var extra = b.total - a.total;
+      out(root, "extra", (extra > 0 ? "+" : "") + won(extra));
+    },
+
+    /* 헬스장 중도해지 환불 — 소비자 귀책: 총 계약금액 − 이용일수 비례 − 10% 위약금 */
+    "gym-refund": function (root) {
+      var keys = ["stage", "usedamt", "penalty", "refund", "pre", "pct"];
+      var contract = val(root, "contract"), totalD = val(root, "total"), usedD = val(root, "used");
+      if (!isFinite(contract) || !isFinite(totalD) || !isFinite(usedD) ||
+          contract <= 0 || totalD <= 0 || usedD < 0) return clear(root, keys);
+      if (contract > 100000000) contract = 100000000;
+      if (totalD > 3660) totalD = 3660;
+      var total = Math.round(totalD);
+      var used = Math.round(usedD);
+      if (used > total) used = total;
+      var penalty = roundDiv(contract * 10, 100);
+      var usedAmt = used <= 0 ? 0 : (used >= total ? Math.round(contract) : roundDiv(contract * used, total));
+      var refund = Math.max(Math.round(contract) - usedAmt - penalty, 0);
+      var pre = Math.max(Math.round(contract) - penalty, 0);
+      var pct = roundDiv(refund * 1000, Math.round(contract)) / 10;
+      out(root, "stage", used <= 0 ? "개시 전 해지" : (used >= total ? "계약 기간 경과" : "개시 후 해지"));
+      out(root, "usedamt", won(usedAmt));
+      out(root, "penalty", won(penalty));
+      out(root, "refund", won(refund));
+      out(root, "pre", won(pre));
+      out(root, "pct", num(pct) + "%");
     },
   };
 
