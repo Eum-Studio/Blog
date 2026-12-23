@@ -34,6 +34,8 @@ GITHUB = "https://github.com/Eum-Studio"
 REPO_ISSUES = "https://github.com/Eum-Studio/eum-studio.github.io/issues"
 CBT_URL = "https://eum-studio.github.io/Prize/"
 CBT_NAME = "기출이음"
+GAMES_URL = "https://eum-studio.github.io/Games/"
+GAMES_NAME = "하루이음"
 YOUTUBE_URL = "https://www.youtube.com/channel/UCwHVXyWldxmwQq6mH-HA8TQ"
 YOUTUBE_NAME = "피치"
 TODAY = datetime.date(2026, 12, 23)
@@ -1289,7 +1291,8 @@ def footer(rel=""):
     <div>
       <h2 class="footer-h">함께 쓰는 사이트</h2>
       <ul class="footer-list">
-        <li><a href="%(cbt)s" target="_blank" rel="noopener">%(cbtname)s — 공인중개사 기출 CBT</a></li>
+        <li><a href="%(cbt)s" target="_blank" rel="noopener">%(cbtname)s — 공인중개사·주택관리사·감정평가사 기출 CBT 1,480문항</a></li>
+        <li><a href="%(games)s" target="_blank" rel="noopener">%(gamesname)s — 잠깐 쉬어 가는 미니게임 20종</a></li>
         <li><a href="%(yt)s" target="_blank" rel="noopener">유튜브 ‘%(ytname)s’ 쇼츠</a></li>
         <li><a href="%(rel)srss.xml">RSS 구독</a></li>
       </ul>
@@ -1303,7 +1306,8 @@ def footer(rel=""):
 <script src="%(rel)sassets/js/site.js?v=%(v1)s" defer></script>
 <script src="%(rel)sassets/js/ads.js?v=%(v2)s" defer></script>""" % {
         "rel": rel, "site": SITE, "wm": wordmark(), "logo": logo_svg(), "tagline": TAGLINE, "cats": cats,
-        "cbt": CBT_URL, "cbtname": CBT_NAME, "yt": YOUTUBE_URL, "ytname": YOUTUBE_NAME,
+        "cbt": CBT_URL, "cbtname": CBT_NAME, "games": GAMES_URL, "gamesname": GAMES_NAME,
+        "yt": YOUTUBE_URL, "ytname": YOUTUBE_NAME,
         "v1": asset_ver("assets/js/site.js"), "v2": asset_ver("assets/js/ads.js")}
 
 
@@ -1840,7 +1844,7 @@ def build_static(posts):
          ("who", "누가 운영하나요",
           "<p>개인이 운영하는 정보 사이트입니다. 회계·세무 학습과 자격시험 준비 과정에서 쌓은 자료를 바탕으로, "
           "공인회계사·공인중개사 등 자격시험 정보와 생활 세금·부동산 제도를 정리합니다.</p>"
-          "<p>같은 운영자가 공인중개사 기출문제 CBT 사이트 <a href=\"%s\" target=\"_blank\" rel=\"noopener\"><strong>기출이음</strong></a>과 "
+          "<p>같은 운영자가 자격증 기출문제 CBT 사이트 <a href=\"%s\" target=\"_blank\" rel=\"noopener\"><strong>기출이음</strong></a>과 "
           "유튜브 채널 <a href=\"%s\" target=\"_blank\" rel=\"noopener\"><strong>피치</strong></a>를 함께 운영합니다. "
           "세 곳 모두 공식 원문을 먼저 확인하고 기준일을 적는 같은 기준으로 씁니다.</p>" % (CBT_URL, YOUTUBE_URL)),
          ("channel", "유튜브 채널 ‘피치’와의 연결",
