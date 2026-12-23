@@ -526,6 +526,65 @@
       out(root, "pre", won(pre));
       out(root, "pct", num(pct) + "%");
     },
+
+    /* 연금저축·IRP 세액공제 — 소득세법 제59조의3: 연금저축 600만·합산 900만 원 한도, 15%·12% + 지방소득세 10% */
+    "pension-tax-credit": function (root) {
+      var keys = ["eligible", "rate", "credit", "local", "total", "excluded"];
+      var pension = val(root, "pension"), irp = val(root, "irp"), kind = val(root, "kind"), income = val(root, "income");
+      if (!isFinite(pension) || !isFinite(irp) || !isFinite(kind) || !isFinite(income) ||
+          pension < 0 || irp < 0 || income < 0) return clear(root, keys);
+      if (pension > 100000000) pension = 100000000;
+      if (irp > 100000000) irp = 100000000;
+      if (income > 1000000000) income = 1000000000;
+      pension = r(pension);
+      irp = r(irp);
+      income = r(income);
+      var threshold = Math.round(kind) === 2 ? 45000000 : 55000000;
+      var eligible = Math.min(Math.min(pension, 6000000) + irp, 9000000);
+      var rate = income <= threshold ? 15 : 12;
+      var credit = roundDiv(eligible * rate, 100);
+      var local = roundDiv(credit, 10);
+      out(root, "eligible", won(eligible));
+      out(root, "rate", rate + "%");
+      out(root, "credit", won(credit));
+      out(root, "local", won(local));
+      out(root, "total", won(credit + local));
+      out(root, "excluded", won(Math.max(pension + irp - eligible, 0)));
+    },
+
+    /* 2027년 실업급여 — 하한 최저임금×시간×80%, 상한 113,500×60%(현행) / 최저임금×8×1.374×60%(개정안·안) */
+    "unemployment-2027": function (root) {
+      var keys = ["minwage", "lower", "upper", "range", "draftcap", "days", "lowtotal", "maxtotal"];
+      var when = val(root, "when"), hours = val(root, "hours"), tenure = val(root, "tenure"), age = val(root, "age");
+      if (!isFinite(when) || !isFinite(hours) || !isFinite(tenure) || !isFinite(age)) return clear(root, keys);
+      var year = Math.round(when) === 2027 ? 2027 : 2026;
+      hours = Math.round(hours);
+      if (hours < 1) hours = 1;
+      if (hours > 8) hours = 8;
+      var minwage = year === 2027 ? 10700 : 10320;
+      var lower = roundDiv(minwage * hours * 80, 100);
+      var upper = roundDiv(113500 * 60, 100);
+      var draftBase = Math.floor(minwage * 8 * 1374 / 1000);
+      var draftUpper = Math.floor(draftBase * 60 / 100);
+      var idxMap = { 0: 0, 1: 1, 3: 2, 5: 3, 10: 4 };
+      var idx = idxMap[Math.round(tenure)];
+      if (idx === undefined) idx = 1;
+      var daysRow = Math.round(age) === 1 ? [120, 180, 210, 240, 270] : [120, 150, 180, 210, 240];
+      var days = daysRow[idx];
+      var gap = lower - upper;
+      var gapTxt = gap > 0 ? " (하한보다 " + won(gap) + " 낮음)" : (gap < 0 ? " (하한보다 " + won(-gap) + " 높음)" : " (하한과 같음)");
+      var rng = lower >= upper ? won(lower) + " (하한만 적용)" : won(lower) + " ~ " + won(upper);
+      var draftTxt = year === 2027 ? won(draftUpper) + " (안·공포 전)" : "적용 대상 아님(경과조치)";
+      var maxDay = year === 2027 ? draftUpper : upper;
+      out(root, "minwage", won(minwage));
+      out(root, "lower", won(lower));
+      out(root, "upper", won(upper) + gapTxt);
+      out(root, "range", rng);
+      out(root, "draftcap", draftTxt);
+      out(root, "days", days + "일");
+      out(root, "lowtotal", won(lower * days));
+      out(root, "maxtotal", year === 2027 ? won(maxDay * days) + " (안)" : won(maxDay * days));
+    },
   };
 
   function init(root) {

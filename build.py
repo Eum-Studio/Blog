@@ -38,7 +38,7 @@ GAMES_URL = "https://eum-studio.github.io/Games/"
 GAMES_NAME = "하루이음"
 YOUTUBE_URL = "https://www.youtube.com/channel/UCwHVXyWldxmwQq6mH-HA8TQ"
 YOUTUBE_NAME = "피치"
-TODAY = datetime.date(2026, 12, 23)
+TODAY = datetime.date(2026, 12, 24)
 
 # Google Analytics 4 — 계정 '이음' · 속성 '이음 통합 웹' · 웹 스트림 '이음 통합' (2026-12-14 개설)
 GA_MEASUREMENT_ID = "G-CE0N0MQ63E"
@@ -496,6 +496,18 @@ CALC_META = {
         "app": "헬스장 중도해지 환불 계산기",
         "category": "FinanceApplication",
         "desc": "총 계약금액과 계약 일수, 이용 일수를 넣으면 소비자분쟁해결기준(체육시설업)과 방문판매법의 이용일수 비례 공제와 총 계약금액 10% 위약금으로 법정 환불액을 계산하는 무료 웹 도구입니다.",
+    },
+    "pension-tax-credit": {
+        "title": "연금저축·IRP 세액공제 계산(900만 원 한도)",
+        "app": "연금저축·IRP 세액공제 계산기",
+        "category": "FinanceApplication",
+        "desc": "연금저축·IRP 납입액과 총급여를 넣으면 2026년 귀속 연금계좌 세액공제(연금저축 600만·합산 900만 원 한도, 15%·12%와 지방소득세 10%)의 공제 대상 납입액과 절감액을 계산하는 무료 웹 도구입니다.",
+    },
+    "unemployment-2027": {
+        "title": "2027년 실업급여 하한·상한 계산(이직일 기준)",
+        "app": "2027 실업급여 하한·상한 계산기",
+        "category": "FinanceApplication",
+        "desc": "이직일과 1일 소정근로시간, 피보험기간, 연령을 넣으면 고용보험법 제45·46·50조와 별표 1의 하한액·현행 상한액·개정안 상한액(안)·소정급여일수와 총액을 계산하는 무료 웹 도구입니다.",
     },
 }
 
@@ -1151,6 +1163,105 @@ def calc_gym_refund():
         "사업자 귀책 사유면 같은 공제액에 위약금 10%를 빼는 대신 더합니다. 이용 횟수제 계약, 계약서 특약, 사은품 가액, 환불 지연이자(연 15%)에 따라 달라질 수 있습니다.")
 
 
+# 연금저축·IRP 세액공제 위젯 — 소득세법 제59조의3(2026년 귀속, 시행 2026.7.1.).
+def _pension_tax_credit_calc(pension, irp, kind, income):
+    """연금저축·IRP 납입액과 소득 → 공제 대상 납입액, 공제율, 세액공제(소득세)·지방소득세·합계, 공제 제외액."""
+    pension = _r(min(max(pension, 0.0), 100000000.0))
+    irp = _r(min(max(irp, 0.0), 100000000.0))
+    income = _r(min(max(income, 0.0), 1000000000.0))
+    threshold = 45000000 if int(kind) == 2 else 55000000
+    eligible = min(min(pension, 6000000) + irp, 9000000)
+    rate = 15 if income <= threshold else 12
+    credit = _round_div(eligible * rate, 100)
+    local = _round_div(credit, 10)
+    return {"eligible": eligible, "rate": rate, "credit": credit, "local": local,
+            "total": credit + local, "excluded": max(pension + irp - eligible, 0)}
+
+
+def calc_pension_tax_credit():
+    """연금저축·IRP 세액공제 — 연금저축 600만·합산 900만 원 한도, 15%·12% + 지방소득세 10%."""
+    pension, irp, kind, income = 6000000, 3000000, 1, 50000000
+    c = _pension_tax_credit_calc(pension, irp, kind, income)
+    return _calc_shell(
+        "pension-tax-credit",
+        "연금저축·IRP 납입액과 총급여를 넣으면 2026년 귀속 연금계좌 세액공제의 공제 대상 납입액과 절감액이 나옵니다.",
+        [_calc_field("연금저축 납입액", "pension", pension, "원", "100000"),
+         _calc_field("IRP·퇴직연금 납입액", "irp", irp, "원", "100000"),
+         _calc_field("소득 구분", "kind", "1", options=[
+             ("1", "근로소득만"),
+             ("2", "근로 외 소득(종합)")]),
+         _calc_field("총급여 또는 종합소득금액", "income", income, "원", "1000000")],
+        [_calc_row("공제 대상 납입액", '<span data-out="eligible">%s</span>' % _won(c["eligible"])),
+         _calc_row("적용 공제율", '<span data-out="rate">%d%%</span>' % c["rate"]),
+         _calc_row("세액공제액(소득세)", '<span data-out="credit">%s</span>' % _won(c["credit"])),
+         _calc_row("지방소득세 감액(10%)", '<span data-out="local">%s</span>' % _won(c["local"])),
+         _calc_row("합계 절감(지방소득세 포함)", '<span data-out="total">%s</span>' % _won(c["total"]), total=True),
+         _calc_row("한도 초과로 공제 제외되는 납입액", '<span data-out="excluded">%s</span>' % _won(c["excluded"]))],
+        "공제 대상 납입액 = min(연금저축 납입액, 600만 원) + IRP·퇴직연금 납입액을 합한 뒤 900만 원 한도로 줄인 금액입니다(소득세법 제59조의3 제1항). "
+        "공제율은 총급여 5,500만 원 이하(근로소득만 있는 경우) 또는 종합소득금액 4,500만 원 이하이면 15%, 초과하면 12%이고, 지방소득세는 소득세 세액공제액의 10%입니다. "
+        "지방소득세를 포함한 체감 공제율은 16.5%·13.2%이며, 세액공제액은 공제 대상 납입액 × 공제율의 원 단위 반올림(.5는 올림), 지방소득세는 그 10%의 원 단위 반올림입니다. "
+        "실제 공제액은 결정세액 한도 안에서 정해지고(소득세법 제61조 제2항), 900만 원을 넘겨 낸 금액은 그해 공제 대상에서 빠지며 이듬해 전환 신청으로 공제받을 수 있습니다. "
+        "ISA 만기 전환금(전환금액의 10%·최대 300만 원) 추가 한도와 세액공제 받지 않은 납입원금은 이 계산에 넣지 않았습니다.")
+
+
+# 2027년 실업급여(구직급여) 위젯 — 고용보험법 제45·46·50조·별표 1, 시행령 제68조, 고시 제2026-60호.
+def _unemployment_2027_calc(when, hours, tenure, age):
+    """이직일·1일 소정근로시간·피보험기간·연령 → 하한·현행 상한·개정안 상한(안)·소정급여일수."""
+    year = 2027 if int(when) == 2027 else 2026
+    hours = min(max(int(hours), 1), 8)
+    minwage = 10700 if year == 2027 else 10320
+    lower = _round_div(minwage * hours * 80, 100)
+    upper = _round_div(113500 * 60, 100)
+    draft_base = (minwage * 8 * 1374) // 1000
+    draft_upper = (draft_base * 60) // 100
+    idx = {0: 0, 1: 1, 3: 2, 5: 3, 10: 4}.get(int(tenure), 1)
+    days = ([120, 180, 210, 240, 270] if int(age) == 1 else [120, 150, 180, 210, 240])[idx]
+    return {"year": year, "minwage": minwage, "lower": lower, "upper": upper,
+            "draft_upper": draft_upper, "days": days}
+
+
+def calc_unemployment_2027():
+    """2027년 실업급여 하한·상한 — 이직일·1일 소정근로시간·피보험기간·연령 기준."""
+    when, hours, tenure, age = 2027, 8, 1, 0
+    c = _unemployment_2027_calc(when, hours, tenure, age)
+    gap = c["lower"] - c["upper"]
+    if gap > 0:
+        gap_txt = " (하한보다 %s 낮음)" % _won(gap)
+    elif gap < 0:
+        gap_txt = " (하한보다 %s 높음)" % _won(-gap)
+    else:
+        gap_txt = " (하한과 같음)"
+    if c["lower"] >= c["upper"]:
+        rng = "%s (하한만 적용)" % _won(c["lower"])
+    else:
+        rng = "%s ~ %s" % (_won(c["lower"]), _won(c["upper"]))
+    draft_txt = ("%s (안·공포 전)" % _won(c["draft_upper"]) if c["year"] == 2027
+                 else "적용 대상 아님(경과조치)")
+    max_day = c["draft_upper"] if c["year"] == 2027 else c["upper"]
+    max_total_txt = ("%s (안)" % _won(max_day * c["days"]) if c["year"] == 2027
+                     else _won(max_day * c["days"]))
+    return _calc_shell(
+        "unemployment-2027",
+        "이직일과 1일 소정근로시간, 피보험기간, 연령을 고르면 2027년(또는 2026년) 이직 구직급여의 1일 하한·상한과 소정급여일수, 총액이 나옵니다.",
+        [_calc_field("이직일", "when", "2027", options=[("2027", "2027년 이직"), ("2026", "2026년 이직")]),
+         _calc_field("1일 소정근로시간", "hours", "8", options=[("8", "8시간"), ("7", "7시간"), ("6", "6시간"), ("5", "5시간"), ("4", "4시간")]),
+         _calc_field("피보험기간", "tenure", "1", options=[("0", "1년 미만"), ("1", "1~3년"), ("3", "3~5년"), ("5", "5~10년"), ("10", "10년 이상")]),
+         _calc_field("연령 구분", "age", "0", options=[("0", "50세 미만"), ("1", "50세 이상·장애인")])],
+        [_calc_row("적용 최저임금(시간급)", '<span data-out="minwage">%s</span>' % _won(c["minwage"])),
+         _calc_row("1일 하한액(최저구직급여일액)", '<span data-out="lower">%s</span>' % _won(c["lower"])),
+         _calc_row("1일 상한액(현행 시행령)", '<span data-out="upper">%s%s</span>' % (_won(c["upper"]), gap_txt)),
+         _calc_row("현행 조문 1일 금액 범위", '<span data-out="range">%s</span>' % rng),
+         _calc_row("1일 상한액(개정안 확정 시)", '<span data-out="draftcap">%s</span>' % draft_txt),
+         _calc_row("소정급여일수(별표 1)", '<span data-out="days">%d일</span>' % c["days"]),
+         _calc_row("하한 기준 총액", '<span data-out="lowtotal">%s</span>' % _won(c["lower"] * c["days"]), total=True),
+         _calc_row("최대 총액(상한 기준)", '<span data-out="maxtotal">%s</span>' % max_total_txt)],
+        "1일 하한액(최저구직급여일액) = 이직일 당시 최저임금 × 이직 전 1일 소정근로시간 × 80%이고(고용보험법 제45조 제4항·제46조 제1항 제2호), 2027년 이직자는 최저임금 10,700원(고용노동부 고시 제2026-60호), 2026년 이직자는 10,320원입니다. "
+        "1일 상한액(현행) = 기초일액 상한 113,500원 × 60% = 68,100원(고용보험법 시행령 제68조 제1항)이고, 60%로 계산한 금액이 하한보다 낮으면 하한을 지급합니다(제46조 제2항). "
+        "1일 상한액(개정안) = 최저임금 10,700원 × 8시간 × 1,000분의 1,374 = 117,614원 × 60% = 70,568원(원 미만 버림)이지만, 2026-12-24 현재 고용노동부 공고 제2026-446호(2026.9.22. 입법예고) 단계로 공포 전이며 시행 전 이직자에게는 종전 규정을 적용하는 경과조치가 붙어 있습니다. "
+        "소정급여일수는 피보험기간과 이직일 현재 연령에 따른 별표 1의 일수(50세 미만 120~240일, 50세 이상 및 장애인 120~270일)입니다. "
+        "총액은 1일 금액 × 소정급여일수로 단순 계산한 값이고, 실제 지급은 7일 대기기간(제49조)과 실업인정일 수에 따라 달라지며, 이직 사유가 제58조 수급 제한에 걸리면 금액과 관계없이 받을 수 없습니다.")
+
+
 CALC_WIDGETS = {
     "annual-leave": calc_annual_leave,
     "selective-25": calc_selective_25,
@@ -1169,6 +1280,8 @@ CALC_WIDGETS = {
     "net-pay-2027": calc_net_pay_2027,
     "electric-mat-bill": calc_electric_mat_bill,
     "gym-refund": calc_gym_refund,
+    "pension-tax-credit": calc_pension_tax_credit,
+    "unemployment-2027": calc_unemployment_2027,
 }
 
 
