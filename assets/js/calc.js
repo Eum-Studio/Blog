@@ -585,6 +585,67 @@
       out(root, "lowtotal", won(lower * days));
       out(root, "maxtotal", year === 2027 ? won(maxDay * days) + " (안)" : won(maxDay * days));
     },
+
+    /* 2027년 자동차세 연납 — 지방세법 제128조 제3항·시행령 제125조 제6항: 이자율 5%, 1·3월 일수/365, 6월 제2기분×5%, 9월 제2기분×92/184 */
+    "car-tax-prepay": function (root) {
+      var keys = ["scope", "annual", "base", "rate", "discount", "paytax", "edu", "total", "saving", "flag"];
+      var whenV = val(root, "when"), kindV = val(root, "kind"), ccV = val(root, "cc"), ageV = val(root, "age");
+      if (!isFinite(whenV) || !isFinite(kindV)) return clear(root, keys);
+      var when = Math.round(whenV), kind = Math.round(kindV);
+      if (kind !== 1) {
+        if (!isFinite(ccV) || ccV < 0) return clear(root, keys);
+        if (ccV > 10000) ccV = 10000;
+      } else {
+        ccV = 0;
+      }
+      if (!isFinite(ageV) || ageV < 0) return clear(root, keys);
+      if (ageV > 50) ageV = 50;
+      var cc = Math.round(ccV), ageI = Math.round(ageV), a, annual;
+      if (kind === 1) {
+        a = 100000;
+        annual = 100000;
+      } else {
+        var rate = cc <= 1000 ? 80 : (cc <= 1600 ? 140 : 200);
+        a = cc * rate;
+        var n = Math.min(ageI, 12);
+        annual = n < 3 ? a : roundDiv(a * (100 - 5 * (n - 2)), 100);
+      }
+      var each = roundDiv(annual, 2);
+      var base, discount, scope, rateTxt;
+      if (when === 1) {
+        base = annual; discount = roundDiv(annual * 334 * 5, 36500);
+        scope = "연세액 전체(1년 치)"; rateTxt = "약 4.575% (334/365일 × 5%)";
+      } else if (when === 3) {
+        base = annual; discount = roundDiv(annual * 275 * 5, 36500);
+        scope = "연세액 전체(1년 치)"; rateTxt = "약 3.767% (275/365일 × 5%)";
+      } else if (when === 6) {
+        base = each; discount = roundDiv(each * 5, 100);
+        scope = "제2기분(하반기)만 · 제1기분은 6월 정기분"; rateTxt = "제2기분의 5% (연세액의 약 2.5%)";
+      } else {
+        base = each; discount = roundDiv(each * 92 * 5, 18400);
+        scope = "제2기분(하반기)만 · 제1기분은 6월 정기분"; rateTxt = "제2기분의 1.25% (92/184일 × 5%)";
+      }
+      var paytax = base - discount;
+      var edu = roundDiv(paytax * 30, 100);
+      var total = paytax + edu;
+      var baseline = base + roundDiv(base * 30, 100);
+      var flag;
+      if (kind === 1 || annual <= 100000) {
+        flag = (when === 6 || when === 9) ? "6·9월 연납 대상 아님" : "10만 원 이하 차량";
+      } else {
+        flag = "표준세율 기준";
+      }
+      out(root, "scope", scope);
+      out(root, "annual", won(annual));
+      out(root, "base", won(base));
+      out(root, "rate", rateTxt);
+      out(root, "discount", won(discount));
+      out(root, "paytax", won(paytax));
+      out(root, "edu", won(edu));
+      out(root, "total", won(total));
+      out(root, "saving", won(baseline - total));
+      out(root, "flag", flag);
+    },
   };
 
   function init(root) {

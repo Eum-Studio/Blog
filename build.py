@@ -38,7 +38,7 @@ GAMES_URL = "https://eum-studio.github.io/Games/"
 GAMES_NAME = "하루이음"
 YOUTUBE_URL = "https://www.youtube.com/channel/UCwHVXyWldxmwQq6mH-HA8TQ"
 YOUTUBE_NAME = "피치"
-TODAY = datetime.date(2026, 12, 24)
+TODAY = datetime.date(2026, 12, 25)
 
 # Google Analytics 4 — 계정 '이음' · 속성 '이음 통합 웹' · 웹 스트림 '이음 통합' (2026-12-14 개설)
 GA_MEASUREMENT_ID = "G-CE0N0MQ63E"
@@ -508,6 +508,12 @@ CALC_META = {
         "app": "2027 실업급여 하한·상한 계산기",
         "category": "FinanceApplication",
         "desc": "이직일과 1일 소정근로시간, 피보험기간, 연령을 넣으면 고용보험법 제45·46·50조와 별표 1의 하한액·현행 상한액·개정안 상한액(안)·소정급여일수와 총액을 계산하는 무료 웹 도구입니다.",
+    },
+    "car-tax-prepay": {
+        "title": "2027년 자동차세 연납 공제액 계산",
+        "app": "2027 자동차세 연납 공제 계산기",
+        "category": "FinanceApplication",
+        "desc": "연납 시기(1·3·6·9월)와 배기량·차령(또는 전기·수소차)을 넣으면 지방세법 제128조 제3항 계산식으로 2027년 자동차세 연납 공제액과 지방교육세를 반영한 납부액·절감액을 계산하는 무료 웹 도구입니다.",
     },
 }
 
@@ -1262,6 +1268,87 @@ def calc_unemployment_2027():
         "총액은 1일 금액 × 소정급여일수로 단순 계산한 값이고, 실제 지급은 7일 대기기간(제49조)과 실업인정일 수에 따라 달라지며, 이직 사유가 제58조 수급 제한에 걸리면 금액과 관계없이 받을 수 없습니다.")
 
 
+# 2027년 자동차세 연납 위젯 — 지방세법 제127조·제128조 제3항(시행 2027.1.1.), 시행령 제125조 제6항(이자율 100분의 5).
+def _car_tax_prepay_calc(when, kind, cc, age):
+    """시기·차종·배기량·차령 → 연세액, 공제 대상, 공제액, 납부액, 지방교육세, 절감액."""
+    when = int(when)
+    kind = int(kind)
+    cc = min(max(float(cc), 0.0), 10000.0)
+    age_i = min(max(float(age), 0.0), 50.0)
+    cc = int(cc + 0.5)
+    age_i = int(age_i + 0.5)
+    if kind == 1:
+        a = 100000
+        annual = 100000
+    else:
+        rate = 80 if cc <= 1000 else (140 if cc <= 1600 else 200)
+        a = cc * rate
+        n = min(age_i, 12)
+        annual = a if n < 3 else _round_div(a * (100 - 5 * (n - 2)), 100)
+    each = _round_div(annual, 2)
+    if when == 1:
+        base = annual
+        discount = _round_div(annual * 334 * 5, 36500)
+        scope = "연세액 전체(1년 치)"
+        rate_txt = "약 4.575% (334/365일 × 5%)"
+    elif when == 3:
+        base = annual
+        discount = _round_div(annual * 275 * 5, 36500)
+        scope = "연세액 전체(1년 치)"
+        rate_txt = "약 3.767% (275/365일 × 5%)"
+    elif when == 6:
+        base = each
+        discount = _round_div(each * 5, 100)
+        scope = "제2기분(하반기)만 · 제1기분은 6월 정기분"
+        rate_txt = "제2기분의 5% (연세액의 약 2.5%)"
+    else:
+        base = each
+        discount = _round_div(each * 92 * 5, 18400)
+        scope = "제2기분(하반기)만 · 제1기분은 6월 정기분"
+        rate_txt = "제2기분의 1.25% (92/184일 × 5%)"
+    paytax = base - discount
+    edu = _round_div(paytax * 30, 100)
+    total = paytax + edu
+    baseline = base + _round_div(base * 30, 100)
+    saving = baseline - total
+    if kind == 1 or annual <= 100000:
+        flag = "6·9월 연납 대상 아님" if when in (6, 9) else "10만 원 이하 차량"
+    else:
+        flag = "표준세율 기준"
+    return {"annual": annual, "each": each, "base": base, "discount": discount, "paytax": paytax,
+            "edu": edu, "total": total, "baseline": baseline, "saving": saving,
+            "scope": scope, "rate": rate_txt, "flag": flag}
+
+
+def calc_car_tax_prepay():
+    """2027년 자동차세 연납 — 시기·차종·배기량·차령 기준(기본값 1월·1,999cc·차령 5년)."""
+    c = _car_tax_prepay_calc("1", "0", 1999, 5)
+    return _calc_shell(
+        "car-tax-prepay",
+        "연납 시기와 차종, 배기량, 차령을 고르면 2027년 자동차세 연납 공제액과 지방교육세를 반영한 납부액, 정기분 대비 절감액이 나옵니다.",
+        [_calc_field("연납 시기", "when", "1", options=[("1", "1월"), ("3", "3월"), ("6", "6월"), ("9", "9월")]),
+         _calc_field("차종", "kind", "0", options=[("0", "일반 승용"), ("1", "전기·수소 승용")]),
+         _calc_field("배기량", "cc", 1999, "cc", "100"),
+         _calc_field("차령", "age", 5, "년", "1")],
+        [_calc_row("연납 대상 범위", '<span data-out="scope">%s</span>' % c["scope"]),
+         _calc_row("연세액(자동차세, 차령 경감 반영)", '<span data-out="annual">%s</span>' % _won(c["annual"])),
+         _calc_row("공제 대상 세액", '<span data-out="base">%s</span>' % _won(c["base"])),
+         _calc_row("적용 공제율", '<span data-out="rate">%s</span>' % c["rate"]),
+         _calc_row("연납 공제액(자동차세)", '<span data-out="discount">%s</span>' % _won(c["discount"])),
+         _calc_row("연납 납부액(자동차세)", '<span data-out="paytax">%s</span>' % _won(c["paytax"])),
+         _calc_row("지방교육세(납부할 자동차세의 30%)", '<span data-out="edu">%s</span>' % _won(c["edu"])),
+         _calc_row("연납 합계(자동차세+지방교육세)", '<span data-out="total">%s</span>' % _won(c["total"]), total=True),
+         _calc_row("정기분 대비 절감액(지방교육세 포함)", '<span data-out="saving">%s</span>' % _won(c["saving"])),
+         _calc_row("적용 기준", '<span data-out="flag">%s</span>' % c["flag"])],
+        "지방세법 제128조 제3항 계산식과 같은 법 시행령 제125조 제6항의 이자율 100분의 5(2024.12.31. 개정, 적용 기한 없음)로 계산합니다. "
+        "1·3월은 연세액 × (납부기한 다음 날부터 12월 31일까지 일수 ÷ 365, 2027년 334일·275일) × 5%, 6월은 제2기분 세액 × 5%, 9월은 제2기분 세액 × (92일 ÷ 184일) × 5%입니다. "
+        "6월·9월 연납은 제2기분(하반기) 세액만 미리 내며 제1기분은 6월 정기분으로 별도 납부합니다. "
+        "연세액 = 배기량 × cc당 세액(1,000cc 이하 80원·1,600cc 이하 140원·1,600cc 초과 200원, 제127조 제1항)이고, 차령 3년 이상은 5%×(차령−2), 12년 초과는 12년으로 보아 최대 50%를 경감합니다. "
+        "전기·수소 승용차(그 밖의 승용자동차)는 비영업용 정액 연 100,000원이고 차령 경감은 적용되지 않습니다. 지방교육세는 납부할 자동차세액의 30%(제151조 제1항 제7호)입니다. "
+        "연세액 10만 원 이하 차량은 제128조 제4항에 따라 제1기분 부과 시 전액 고지(제2기분 세액의 5% 공제)될 수 있어 6·9월 연납 대상이 아니며, 1·3월만 신청할 수 있습니다. "
+        "원 단위 반올림(.5는 올림) 값이라 10원 미만 단수 처리·조례 탄력세율·감면·납부기한 연장(2027년 1월은 2월 1일까지)에 따라 고지서와 차이가 날 수 있으며, 최종 금액은 위택스 신고 화면이 기준입니다.")
+
+
 CALC_WIDGETS = {
     "annual-leave": calc_annual_leave,
     "selective-25": calc_selective_25,
@@ -1282,6 +1369,7 @@ CALC_WIDGETS = {
     "gym-refund": calc_gym_refund,
     "pension-tax-credit": calc_pension_tax_credit,
     "unemployment-2027": calc_unemployment_2027,
+    "car-tax-prepay": calc_car_tax_prepay,
 }
 
 
