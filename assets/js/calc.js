@@ -96,6 +96,49 @@
     return NET_PAY_TAX_TABLE[idx];
   }
 
+  /* 2026.2.27 개정 간이세액표 공제대상가족 2명·3명 열 — 770천원~2,300천원, netPayTax() 와 같은 인덱스.
+     build.py 의 TAX_TABLE_2·TAX_TABLE_3 과 같은 값. */
+var TAX_FAMILY_2 = [
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1060, 1170, 1270, 1370, 1480, 1580,
+    1680, 1790, 1890, 1990, 2100, 2200, 2300, 2410, 2510, 2610, 2710, 2820, 2920, 3020, 3130, 3230, 3330, 3440, 3540, 3640,
+    3750, 3850, 3950, 4060, 4160, 4260, 4420, 4620, 4830, 5040, 5240, 5450, 5660, 5860, 6070, 6280, 6480, 6690, 6900, 7100,
+    7310, 7520, 7720, 7930, 8140, 8340, 8550, 8760, 8960, 9170, 9380, 9580, 9790, 10000, 10200, 10410, 10610, 10820, 11030, 11230,
+    11440, 11650, 11850, 12060, 12270, 12470, 12680, 12890, 13090, 13300, 13510, 13710, 13920, 14130, 14330, 14540, 14750, 14950, 15160, 15370,
+    15570, 15780, 15990, 16190, 16400, 16600, 16810, 17020, 17220, 17430, 17640, 17840, 18050, 18260, 18460, 18670, 18950, 19270, 19590, 19910,
+    20240, 20560, 20880, 21200, 21520, 21840, 22160,
+]
+
+var TAX_FAMILY_3 = [
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 1040, 1240, 1440, 1640, 1830, 2030, 2230, 2430, 2630, 2830, 3020, 3220,
+    3420, 3620, 3820, 4020, 4220, 4410, 4610, 4810, 5010, 5210, 5410, 5600, 5800, 6000, 6200, 6400, 6600, 6800, 6990, 7190,
+    7390, 7590, 7790, 7990, 8180, 8380, 8580, 8780, 8980, 9180, 9380, 9570, 9770, 9970, 10170, 10370, 10570, 10760, 10960, 11160,
+    11360, 11560, 11760, 11960, 12150, 12350, 12550,
+]
+
+  function minWageTax(taxable, family) {
+    if (taxable < 770000) return 0;
+    var idx;
+    if (taxable < 1500000) idx = Math.floor((taxable - 770000) / 5000);
+    else if (taxable < 3000000) idx = 146 + Math.floor((taxable - 1500000) / 10000);
+    else idx = 296 + Math.floor((taxable - 3000000) / 20000);
+    var tbl = family === 1 ? NET_PAY_TAX_TABLE : (family === 2 ? TAX_FAMILY_2 : TAX_FAMILY_3);
+    if (idx >= tbl.length) idx = tbl.length - 1;
+    return tbl[idx];
+  }
+
   function severanceTax(pay, years) {
     var ded;
     if (years <= 5) ded = 1000000 * years;
@@ -645,6 +688,42 @@
       out(root, "total", won(total));
       out(root, "saving", won(baseline - total));
       out(root, "flag", flag);
+    },
+
+    /* 2027년 최저임금 월급 실수령 — 주 소정근로시간(15~40)·공제대상 가족 수(1~3).
+       build.py _min_wage_2027_calc 와 같은 식·같은 끝수 처리(10원 미만 절사). */
+    "min-wage-2027": function (root) {
+      var keys = ["holiday", "monthHours", "holidayPay", "gross", "pension", "health", "ltc", "employ",
+                  "insurance", "tax", "local", "net"];
+      var hV = val(root, "hours"), fV = val(root, "family");
+      if (!isFinite(hV) || !isFinite(fV)) return clear(root, keys);
+      var hours = Math.round(hV), family = Math.round(fV);
+      if (hours < 15 || hours > 40 || family < 1 || family > 3) return clear(root, keys);
+      var monthHours = Math.floor((146 * hours + 14) / 28);
+      var gross = monthHours * 10700;
+      var noHolidayHours = Math.floor((730 * hours + 84) / 168);
+      var holidayPay = gross - noHolidayHours * 10700;
+      var base = Math.min(Math.max(Math.floor(gross / 1000) * 1000, 410000), 6590000);
+      var pension = Math.floor(base * 5 / 1000) * 10;
+      var health = Math.floor(gross * 3595 / 1000000) * 10;
+      var ltc = Math.floor(health * 1390 / 100000) * 10;
+      var employ = Math.floor(gross * 9 / 10000) * 10;
+      var insurance = pension + health + ltc + employ;
+      var tax = minWageTax(gross, family);
+      var local = Math.floor(tax * 10 / 1000) * 10;
+      var net = gross - insurance - tax - local;
+      out(root, "holiday", num(hours / 5) + "시간");
+      out(root, "monthHours", monthHours + "시간");
+      out(root, "holidayPay", won(holidayPay));
+      out(root, "gross", won(gross));
+      out(root, "pension", won(pension));
+      out(root, "health", won(health));
+      out(root, "ltc", won(ltc));
+      out(root, "employ", won(employ));
+      out(root, "insurance", won(insurance));
+      out(root, "tax", won(tax));
+      out(root, "local", won(local));
+      out(root, "net", won(net));
     },
   };
 
