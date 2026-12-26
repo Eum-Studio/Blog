@@ -725,6 +725,54 @@ var TAX_FAMILY_3 = [
       out(root, "local", won(local));
       out(root, "net", won(net));
     },
+
+    /* 2027년 근로장려금 — 조세특례제한법 제100조의5 제1항 법정 산식(2026년 소득분 vs 2027년 소득분).
+       build.py _eitc_amount()·_eitc_2027_calc() 와 같은 식·같은 끝수 처리(원 단위 반올림). */
+    "eitc-2027": function (root) {
+      var keys = ["limit2026", "before2026", "est2026", "flag2026",
+                  "limit2027", "before2027", "est2027", "flag2027", "diff"];
+      var fV = val(root, "family"), iV = val(root, "income"), pV = val(root, "prop");
+      if (!isFinite(fV) || !isFinite(iV) || !isFinite(pV) || iV < 0) return clear(root, keys);
+      var family = Math.round(fV), prop = Math.round(pV);
+      if (family < 0 || family > 2 || prop < 0 || prop > 2) return clear(root, keys);
+      var income = Math.round(Math.min(iV, 200000000));
+
+      function amount(year) {
+        var limits = year === 2027 ? [26000000, 37000000, 52000000] : [22000000, 32000000, 44000000];
+        var caps = year === 2027 ? [1800000, 3100000, 3600000] : [1650000, 2850000, 3300000];
+        var flat = year === 2027
+          ? [[4000000, 9000000], [7000000, 14000000], [8000000, 18000000]]
+          : [[4000000, 9000000], [7000000, 14000000], [8000000, 17000000]];
+        var limit = limits[family], cap = caps[family], lo = flat[family][0], hi = flat[family][1];
+        if (income >= limit) return [0, "대상 아님"];
+        if (income < lo) return [roundDiv(income * cap, lo), "점증"];
+        if (income < hi) return [cap, "최대"];
+        return [roundDiv(cap * (limit - income), limit - hi), "점감"];
+      }
+
+      function one(year) {
+        var res = amount(year);
+        var amt = res[0], stage = res[1], finalAmt, flag;
+        if (prop === 2) { finalAmt = 0; flag = "대상 아님(재산 2.4억 이상)"; }
+        else if (amt === 0) { finalAmt = 0; flag = "대상 아님(소득기준 초과)"; }
+        else if (prop === 1) { finalAmt = roundDiv(amt, 2); flag = "재산 50% 감액"; }
+        else { finalAmt = amt; flag = stage; }
+        var limit = year === 2027 ? [26000000, 37000000, 52000000] : [22000000, 32000000, 44000000];
+        return { limit: limit[family], before: amt, est: finalAmt, flag: flag };
+      }
+
+      var a = one(2026), b = one(2027);
+      var d = b.est - a.est;
+      out(root, "limit2026", num(a.limit / 10000) + "만 원 미만");
+      out(root, "before2026", won(a.before));
+      out(root, "est2026", won(a.est));
+      out(root, "flag2026", a.flag);
+      out(root, "limit2027", num(b.limit / 10000) + "만 원 미만");
+      out(root, "before2027", won(b.before));
+      out(root, "est2027", won(b.est));
+      out(root, "flag2027", b.flag);
+      out(root, "diff", (d >= 0 ? "+" : "-") + won(Math.abs(d)));
+    },
   };
 
   function init(root) {

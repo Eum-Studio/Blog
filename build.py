@@ -38,7 +38,7 @@ GAMES_URL = "https://eum-studio.github.io/Games/"
 GAMES_NAME = "하루이음"
 YOUTUBE_URL = "https://www.youtube.com/channel/UCwHVXyWldxmwQq6mH-HA8TQ"
 YOUTUBE_NAME = "피치"
-TODAY = datetime.date(2026, 12, 26)
+TODAY = datetime.date(2026, 12, 27)
 
 # Google Analytics 4 — 계정 '이음' · 속성 '이음 통합 웹' · 웹 스트림 '이음 통합' (2026-12-14 개설)
 GA_MEASUREMENT_ID = "G-CE0N0MQ63E"
@@ -520,6 +520,12 @@ CALC_META = {
         "app": "2027 최저임금 월급 실수령액 계산기",
         "category": "FinanceApplication",
         "desc": "주 소정근로시간(15~40시간)과 공제대상 가족 수를 넣으면 2027년 최저임금 10,700원·주휴수당 포함 월 환산시간(209시간 방식), 세전 월급, 4대보험과 간이세액표 소득세를 뺀 월 실수령 추정액을 계산하는 무료 웹 도구입니다.",
+    },
+    "eitc-2027": {
+        "title": "2027년 근로장려금 예상액 계산(2026년 소득분 비교)",
+        "app": "2027 근로장려금 계산기",
+        "category": "FinanceApplication",
+        "desc": "가구 유형과 연간 총급여액 등, 재산 규모를 넣으면 조세특례제한법 제100조의5 제1항 법정 산식으로 2026년 소득분(2027년 5월 신청)과 2027년 소득분(2027년 9월 반기 신청부터)의 근로장려금 예상액과 차이를 계산하는 무료 웹 도구입니다.",
     },
 }
 
@@ -1457,6 +1463,90 @@ def calc_min_wage_2027():
         "비과세 수당·상여·연말정산·80%·120% 선택을 반영하지 않은 추정치이며, 15~40시간 밖의 값은 계산하지 않습니다.")
 
 
+def _eitc_amount(family, income, year):
+    """근로장려금 법정 산식(조세특례제한법 제100조의5 제1항) — 재산 감액 전.
+    family: 0 단독·1 홑벌이·2 맞벌이 / year: 2026(현행) 또는 2027(개정, 법률 제22152호).
+    반환: (금액, 구간 이름). 실제 지급액은 시행령 별표 11 산정표(10만 원 구간)로 정해진다."""
+    if year == 2027:
+        limits = (26000000, 37000000, 52000000)
+        caps = (1800000, 3100000, 3600000)
+        flat = ((4000000, 9000000), (7000000, 14000000), (8000000, 18000000))
+    else:
+        limits = (22000000, 32000000, 44000000)
+        caps = (1650000, 2850000, 3300000)
+        flat = ((4000000, 9000000), (7000000, 14000000), (8000000, 17000000))
+    limit, cap = limits[family], caps[family]
+    lo, hi = flat[family]
+    if income >= limit:
+        return 0, "대상 아님"
+    if income < lo:
+        return _round_div(income * cap, lo), "점증"
+    if income < hi:
+        return cap, "최대"
+    return _round_div(cap * (limit - income), limit - hi), "점감"
+
+
+def _eitc_2027_calc(family, income, prop):
+    """가구 유형·연간 총급여액 등·재산 구분 → 2026년 소득분·2027년 소득분 예상액.
+    prop: 0 재산 1억 7천만 원 미만 / 1 1억 7천만~2억 4천만 원(50% 감액) / 2 2억 4천만 원 이상(대상 아님)."""
+    family = int(family)
+    prop = int(prop)
+    income = max(int(income), 0)
+    out = {"family": family, "income": income, "prop": prop}
+    for year in (2026, 2027):
+        amt, stage = _eitc_amount(family, income, year)
+        if prop == 2:
+            final, flag = 0, "대상 아님(재산 2.4억 이상)"
+        elif amt == 0:
+            final, flag = 0, "대상 아님(소득기준 초과)"
+        elif prop == 1:
+            final, flag = _round_div(amt, 2), "재산 50% 감액"
+        else:
+            final, flag = amt, stage
+        out["limit%d" % year] = (22000000, 32000000, 44000000)[family] if year == 2026 else (26000000, 37000000, 52000000)[family]
+        out["before%d" % year] = amt
+        out["est%d" % year] = final
+        out["flag%d" % year] = flag
+    out["diff"] = out["est2027"] - out["est2026"]
+    return out
+
+
+def calc_eitc_2027():
+    """2027년 근로장려금 — 기본값 단독가구·총급여 2,400만 원·재산 1.7억 원 미만."""
+    c = _eitc_2027_calc(0, 24000000, 0)
+    diff = c["diff"]
+    return _calc_shell(
+        "eitc-2027",
+        "가구 유형과 연간 총급여액 등, 재산 규모를 넣으면 2026년 소득분(2027년 5월 신청)과 2027년 소득분(2027년 9월 반기 신청부터)의 근로장려금 예상액이 나옵니다.",
+        [_calc_field("가구 유형", "family", "0", options=[
+             ("0", "단독가구"), ("1", "홑벌이 가구"), ("2", "맞벌이 가구")]),
+         _calc_field("연간 총급여액 등", "income", 24000000, "원", "1000000"),
+         _calc_field("재산 합계(6월 1일 기준)", "prop", "0", options=[
+             ("0", "1억 7천만 원 미만"),
+             ("1", "1억 7천만 원 이상 ~ 2억 4천만 원 미만 (50% 감액)"),
+             ("2", "2억 4천만 원 이상 (대상 아님)")])],
+        [_calc_row("2026년 소득분 소득기준(2027년 5월 신청)",
+                   '<span data-out="limit2026">%s만 원 미만</span>' % _num(c["limit2026"] / 10000.0)),
+         _calc_row("2026년 소득분 산정액(재산 감액 전)", '<span data-out="before2026">%s</span>' % _won(c["before2026"])),
+         _calc_row("2026년 소득분 지급 예상",
+                   '<span data-out="est2026">%s</span> <span class="calc-flag" data-out="flag2026">%s</span>'
+                   % (_won(c["est2026"]), esc(c["flag2026"]))),
+         _calc_row("2027년 소득분 소득기준(2027년 9월 반기부터)",
+                   '<span data-out="limit2027">%s만 원 미만</span>' % _num(c["limit2027"] / 10000.0)),
+         _calc_row("2027년 소득분 산정액(재산 감액 전)", '<span data-out="before2027">%s</span>' % _won(c["before2027"])),
+         _calc_row("2027년 소득분 지급 예상",
+                   '<span data-out="est2027">%s</span> <span class="calc-flag" data-out="flag2027">%s</span>'
+                   % (_won(c["est2027"]), esc(c["flag2027"])), total=True),
+         _calc_row("2027년 소득분 증가액",
+                   '<span data-out="diff">%s%s</span>' % ("+" if diff >= 0 else "-", _won(abs(diff))))],
+        "조세특례제한법 제100조의5 제1항의 법정 산식(총급여액 등의 구간별 점증·평탄·점감)으로 계산한 예상액입니다. "
+        "2026년 소득분은 단독 2,200만·홑벌이 3,200만·맞벌이 4,400만 원 미만에 최대 165만·285만·330만 원, "
+        "2027년 소득분은 단독 2,600만·홑벌이 3,700만·맞벌이 5,200만 원 미만에 최대 180만·310만·360만 원(2026.12.22. 공포 법률 제22152호, 2027.1.1. 시행)입니다. "
+        "실제 지급액은 대통령령으로 정하는 근로장려금 산정표(시행령 별표 11, 총급여액 등 10만 원 구간)로 정해져 이 계산과 수천 원 차이가 날 수 있고, 2027년 소득분 산정표는 시행령 개정으로 확정됩니다. "
+        "신청자격의 총소득(이자·배당·연금·기타소득 포함)이 아니라 지급액 계산에 쓰는 총급여액 등(근로·사업·종교인소득)이며, 재산 1억 7천만 원 이상은 산정액의 50%만 지급합니다. "
+        "반기 신청의 35% 선지급, 기한 후 신청 5% 감액, 자녀장려금, 체납 충당은 반영하지 않았습니다.")
+
+
 CALC_WIDGETS = {
     "annual-leave": calc_annual_leave,
     "selective-25": calc_selective_25,
@@ -1479,6 +1569,7 @@ CALC_WIDGETS = {
     "unemployment-2027": calc_unemployment_2027,
     "car-tax-prepay": calc_car_tax_prepay,
     "min-wage-2027": calc_min_wage_2027,
+    "eitc-2027": calc_eitc_2027,
 }
 
 
