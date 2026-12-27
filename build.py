@@ -38,7 +38,7 @@ GAMES_URL = "https://eum-studio.github.io/Games/"
 GAMES_NAME = "하루이음"
 YOUTUBE_URL = "https://www.youtube.com/channel/UCwHVXyWldxmwQq6mH-HA8TQ"
 YOUTUBE_NAME = "피치"
-TODAY = datetime.date(2026, 12, 27)
+TODAY = datetime.date(2026, 12, 28)
 
 # Google Analytics 4 — 계정 '이음' · 속성 '이음 통합 웹' · 웹 스트림 '이음 통합' (2026-12-14 개설)
 GA_MEASUREMENT_ID = "G-CE0N0MQ63E"
@@ -526,6 +526,12 @@ CALC_META = {
         "app": "2027 근로장려금 계산기",
         "category": "FinanceApplication",
         "desc": "가구 유형과 연간 총급여액 등, 재산 규모를 넣으면 조세특례제한법 제100조의5 제1항 법정 산식으로 2026년 소득분(2027년 5월 신청)과 2027년 소득분(2027년 9월 반기 신청부터)의 근로장려금 예상액과 차이를 계산하는 무료 웹 도구입니다.",
+    },
+    "four-insurance": {
+        "title": "수습·알바 4대보험 가입 판정(1개월·월 60시간)",
+        "app": "수습·알바 4대보험 가입 판정기",
+        "category": "FinanceApplication",
+        "desc": "1개월 소정근로시간과 근무 기간을 넣으면 국민연금법 시행령 제2조·국민건강보험법 시행령 제9조·고용보험법 시행령 제3조·산업재해보상보험법 제6조 기준으로 국민연금·건강보험·고용보험·산재보험 가입 대상 여부를 판정하는 무료 웹 도구입니다.",
     },
 }
 
@@ -1547,6 +1553,65 @@ def calc_eitc_2027():
         "반기 신청의 35% 선지급, 기한 후 신청 5% 감액, 자녀장려금, 체납 충당은 반영하지 않았습니다.")
 
 
+def _four_ins_calc(hours, period):
+    """수습·알바 4대보험 가입 판정 — 1개월 소정근로시간(hours)·근무 기간(0: 1개월 미만, 1: 1개월~3개월 미만, 2: 3개월 이상).
+
+    국민연금(시행령 제2조 제4호)·건강보험(시행령 제9조 제1호): 1개월 이상 + 월 60시간 이상.
+    고용보험(시행령 제3조): 월 60시간 이상이면 가입, 60시간 미만이면 3개월 이상 계속 근로 시 가입.
+    산재보험(법 제6조): 1일·1시간만 일해도 가입.
+    """
+    import math
+    full = hours >= 60
+    one_month = period >= 1
+    three_months = period >= 2
+    if full:
+        pension = "가입 대상" if one_month else "제외(1개월 미만)"
+        health = "가입 대상" if one_month else "제외(1개월 미만)"
+        employ = "가입 대상"
+    else:
+        pension = "제외(월 60시간 미만)"
+        health = "제외(월 60시간 미만)"
+        employ = "가입 대상(3개월 이상)" if three_months else "제외(월 60시간 미만)"
+    industrial = "가입 대상(1일·1시간부터)"
+    n = sum(1 for x in (pension, health, employ) if x.startswith("가입"))
+    if n == 3:
+        summary = "3대 보험 모두 가입 대상"
+    elif n == 1 and full:
+        summary = "고용보험만 가입(1개월 미만)"
+    elif n == 1:
+        summary = "고용보험만 가입(3개월 이상)"
+    else:
+        summary = "3대 보험 제외·산재만"
+    w = math.floor(hours / 4.345 * 10 + 0.5) / 10.0
+    w_txt = "{:,}".format(int(w)) if abs(w - int(w)) < 0.05 else "{:,.1f}".format(w)
+    return {"weekly": "주 약 %s시간" % w_txt, "pension": pension, "health": health,
+            "employ": employ, "industrial": industrial, "summary": summary}
+
+
+def calc_four_insurance():
+    """수습·알바 4대보험 가입 판정 — 기본값 1개월 60시간·1개월 이상."""
+    c = _four_ins_calc(60, 1)
+    return _calc_shell(
+        "four-insurance",
+        "1개월 소정근로시간과 근무 기간을 넣으면 국민연금·건강보험·고용보험·산재보험 가입 대상 여부가 나옵니다.",
+        [_calc_field("1개월 소정근로시간", "hours", 60, "시간", "5"),
+         _calc_field("근무 기간", "period", "1", options=[
+             ("0", "1개월 미만"), ("1", "1개월 이상 ~ 3개월 미만"), ("2", "3개월 이상")])],
+        [_calc_row("1주 소정근로시간 환산", '<span data-out="weekly">%s</span>' % esc(c["weekly"])),
+         _calc_row("국민연금", '<span data-out="pension">%s</span>' % esc(c["pension"])),
+         _calc_row("건강보험", '<span data-out="health">%s</span>' % esc(c["health"])),
+         _calc_row("고용보험", '<span data-out="employ">%s</span>' % esc(c["employ"])),
+         _calc_row("산재보험", '<span data-out="industrial">%s</span>' % esc(c["industrial"])),
+         _calc_row("판정", '<span data-out="summary">%s</span>' % esc(c["summary"]), total=True)],
+        "국민연금법 시행령 제2조 제4호·국민건강보험법 시행령 제9조 제1호·고용보험법 시행령 제3조·산업재해보상보험법 제6조 기준입니다. "
+        "국민연금·건강보험은 1개월 이상 근무하면서 1개월 소정근로시간이 60시간 이상이어야 가입되고, "
+        "고용보험은 60시간 이상이면 가입, 60시간 미만이면 해당 사업에서 3개월 이상 계속 근로할 때 가입됩니다. "
+        "산재보험은 1일·1시간만 일해도 적용되고 보험료는 사업주가 전액 부담합니다. "
+        "수습기간 3개월 이내여도 4대보험 가입 기준은 같고(최저임금만 요건 충족 시 90% 감액), "
+        "1개월 미만 근로·일용근로자·65세 이후 고용·시행령 적용 제외 사업 등은 예외가 있으니 공단에 확인하세요. "
+        "1주 소정근로시간은 1개월을 4.345주로 나눈 참고값이고, 판정에서 '3대 보험'은 국민연금·건강보험·고용보험을 말합니다.")
+
+
 CALC_WIDGETS = {
     "annual-leave": calc_annual_leave,
     "selective-25": calc_selective_25,
@@ -1570,6 +1635,7 @@ CALC_WIDGETS = {
     "car-tax-prepay": calc_car_tax_prepay,
     "min-wage-2027": calc_min_wage_2027,
     "eitc-2027": calc_eitc_2027,
+    "four-insurance": calc_four_insurance,
 }
 
 

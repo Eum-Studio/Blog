@@ -773,6 +773,44 @@ var TAX_FAMILY_3 = [
       out(root, "flag2027", b.flag);
       out(root, "diff", (d >= 0 ? "+" : "-") + won(Math.abs(d)));
     },
+
+    /* 수습·알바 4대보험 가입 판정 — 1개월 소정근로시간·근무 기간(0: 1개월 미만, 1: 1~3개월 미만, 2: 3개월 이상).
+       build.py _four_ins_calc() 와 같은 기준(월 60시간·1개월·3개월). */
+    "four-insurance": function (root) {
+      var keys = ["weekly", "pension", "health", "employ", "industrial", "summary"];
+      var hV = val(root, "hours"), pV = val(root, "period");
+      if (!isFinite(hV) || !isFinite(pV) || hV < 0) return clear(root, keys);
+      var hours = Math.round(Math.min(hV, 744)), period = Math.round(pV);
+      if (period < 0 || period > 2) return clear(root, keys);
+      var full = hours >= 60, oneMonth = period >= 1, threeMonths = period >= 2;
+      var pension, health, employ;
+      if (full) {
+        pension = oneMonth ? "가입 대상" : "제외(1개월 미만)";
+        health = oneMonth ? "가입 대상" : "제외(1개월 미만)";
+        employ = "가입 대상";
+      } else {
+        pension = "제외(월 60시간 미만)";
+        health = "제외(월 60시간 미만)";
+        employ = threeMonths ? "가입 대상(3개월 이상)" : "제외(월 60시간 미만)";
+      }
+      var industrial = "가입 대상(1일·1시간부터)";
+      var n = (pension.indexOf("가입") === 0 ? 1 : 0) + (health.indexOf("가입") === 0 ? 1 : 0)
+              + (employ.indexOf("가입") === 0 ? 1 : 0);
+      var summary;
+      if (n === 3) summary = "3대 보험 모두 가입 대상";
+      else if (n === 1 && full) summary = "고용보험만 가입(1개월 미만)";
+      else if (n === 1) summary = "고용보험만 가입(3개월 이상)";
+      else summary = "3대 보험 제외·산재만";
+      var w = Math.round(hours / 4.345 * 10) / 10;
+      var wTxt = Math.abs(w - Math.round(w)) < 0.05
+        ? Math.round(w).toLocaleString("ko-KR") : w.toFixed(1);
+      out(root, "weekly", "주 약 " + wTxt + "시간");
+      out(root, "pension", pension);
+      out(root, "health", health);
+      out(root, "employ", employ);
+      out(root, "industrial", industrial);
+      out(root, "summary", summary);
+    },
   };
 
   function init(root) {
