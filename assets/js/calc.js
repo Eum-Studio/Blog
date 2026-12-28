@@ -811,6 +811,31 @@ var TAX_FAMILY_3 = [
       out(root, "industrial", industrial);
       out(root, "summary", summary);
     },
+
+    /* 카톡 사진 묶어보내기·용량 — 사진 수·1장 평균 용량(MB)·1회 한도(300/1024MB).
+       build.py _kakao_photo_calc() 와 같은 기준(120개·30장 묶음·20MB 파일·300MB/1GB). */
+    "kakao-photo-send": function (root) {
+      var keys = ["total", "allowed", "bundles", "limit", "summary"];
+      var cV = val(root, "count"), sV = val(root, "size"), pV = val(root, "plan");
+      if (!isFinite(cV) || !isFinite(sV) || !isFinite(pV) || cV < 1 || sV <= 0) return clear(root, keys);
+      var count = Math.min(Math.round(cV), 9999);
+      var size = Math.min(sV, 500);
+      var plan = pV >= 1024 ? 1024 : 300;
+      var total = count * size;
+      var selectRounds = Math.ceil(count / 120 - 1e-9);
+      var volumeRounds = total > 0 ? Math.ceil(total / plan - 1e-9) : 1;
+      var sends = Math.max(selectRounds, volumeRounds);
+      var allowed = count <= 120 ? "1회 선택 가능(120개 이내)" : selectRounds + "회 나눠 선택(120개 한도)";
+      var bundles = size >= 20 ? "개별 파일 " + count + "개(20MB 이상)"
+                               : Math.ceil(count / 30 - 1e-9) + "묶음(30장씩)";
+      var limit = plan === 300 ? "300MB" : "1,024MB(톡클라우드 1GB)";
+      var summary = sends === 1 ? "1회 전송 가능" : sends + "회 나눠 전송";
+      out(root, "total", num(total) + "MB");
+      out(root, "allowed", allowed);
+      out(root, "bundles", bundles);
+      out(root, "limit", limit);
+      out(root, "summary", summary);
+    },
   };
 
   function init(root) {

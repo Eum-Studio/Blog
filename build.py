@@ -38,7 +38,7 @@ GAMES_URL = "https://eum-studio.github.io/Games/"
 GAMES_NAME = "하루이음"
 YOUTUBE_URL = "https://www.youtube.com/channel/UCwHVXyWldxmwQq6mH-HA8TQ"
 YOUTUBE_NAME = "피치"
-TODAY = datetime.date(2026, 12, 28)
+TODAY = datetime.date(2026, 12, 29)
 
 # Google Analytics 4 — 계정 '이음' · 속성 '이음 통합 웹' · 웹 스트림 '이음 통합' (2026-12-14 개설)
 GA_MEASUREMENT_ID = "G-CE0N0MQ63E"
@@ -532,6 +532,12 @@ CALC_META = {
         "app": "수습·알바 4대보험 가입 판정기",
         "category": "FinanceApplication",
         "desc": "1개월 소정근로시간과 근무 기간을 넣으면 국민연금법 시행령 제2조·국민건강보험법 시행령 제9조·고용보험법 시행령 제3조·산업재해보상보험법 제6조 기준으로 국민연금·건강보험·고용보험·산재보험 가입 대상 여부를 판정하는 무료 웹 도구입니다.",
+    },
+    "kakao-photo-send": {
+        "title": "카톡 사진 묶어보내기·용량 계산(120개·30장·300MB)",
+        "app": "카톡 사진 묶어보내기 계산기",
+        "category": "UtilitiesApplication",
+        "desc": "사진 장수와 1장 평균 용량을 넣으면 카카오 고객센터 기준으로 120개 선택 한도, 30장 묶음 수, 20MB 이상 파일 말풍선 전환, 300MB(톡클라우드 구독 시 1GB) 기준 필요 전송 횟수를 계산하는 무료 웹 도구입니다.",
     },
 }
 
@@ -1612,6 +1618,57 @@ def calc_four_insurance():
         "1주 소정근로시간은 1개월을 4.345주로 나눈 참고값이고, 판정에서 '3대 보험'은 국민연금·건강보험·고용보험을 말합니다.")
 
 
+def _kakao_photo_calc(count, size, plan):
+    """카톡 사진 묶어보내기·용량 — 사진 수(count)·1장 평균 용량(size MB)·1회 한도(plan: 300 또는 1024MB).
+
+    카카오 고객센터: 사진·동영상 합쳐 1회 최대 120개 선택, 사진은 30장씩 묶어 전송,
+    20MB 이상 이미지는 파일 말풍선으로 따로 전송, 사진 1회 최대 300MB(톡클라우드 구독 시 최대 1GB).
+    """
+    import math
+    if count < 1 or size <= 0:
+        return None
+    count = min(int(round(count)), 9999)
+    size = min(float(size), 500.0)
+    plan = 1024 if plan >= 1024 else 300
+    total = count * size
+    select_rounds = int(math.ceil(count / 120.0 - 1e-9))
+    volume_rounds = int(math.ceil(total / plan - 1e-9)) if total > 0 else 1
+    sends = max(select_rounds, volume_rounds)
+    allowed = "1회 선택 가능(120개 이내)" if count <= 120 else "%d회 나눠 선택(120개 한도)" % select_rounds
+    if size >= 20:
+        bundles = "개별 파일 %d개(20MB 이상)" % count
+    else:
+        bundles = "%d묶음(30장씩)" % int(math.ceil(count / 30.0 - 1e-9))
+    limit = "300MB" if plan == 300 else "1,024MB(톡클라우드 1GB)"
+    summary = "1회 전송 가능" if sends == 1 else "%d회 나눠 전송" % sends
+    r = math.floor(total * 10 + 0.5) / 10.0
+    total_txt = "{:,}".format(int(r)) if abs(r - int(r)) < 0.05 else "{:,.1f}".format(r)
+    return {"total": total_txt + "MB", "allowed": allowed, "bundles": bundles,
+            "limit": limit, "summary": summary}
+
+
+def calc_kakao_photo_send():
+    """카톡 사진 묶어보내기·용량 — 기본 60장·5MB·300MB(총 300MB, 30장씩 2묶음, 1회 전송)."""
+    c = _kakao_photo_calc(60, 5.0, 300)
+    return _calc_shell(
+        "kakao-photo-send",
+        "사진 장수와 1장 평균 용량을 넣으면 120개 선택 한도·30장 묶음·20MB 파일 전환·300MB 전송 횟수가 나옵니다.",
+        [_calc_field("사진 수", "count", 60, "장", "1"),
+         _calc_field("사진 1장 평균 용량", "size", 5, "MB", "0.5"),
+         _calc_field("1회 전송 용량 기준", "plan", "300", options=[
+             ("300", "300MB(기본)"), ("1024", "1GB(톡클라우드)")])],
+        [_calc_row("총 용량", '<span data-out="total">%s</span>' % esc(c["total"])),
+         _calc_row("120개 한도(1회 선택)", '<span data-out="allowed">%s</span>' % esc(c["allowed"])),
+         _calc_row("사진 묶음 방식", '<span data-out="bundles">%s</span>' % esc(c["bundles"])),
+         _calc_row("1회 최대 전송량", '<span data-out="limit">%s</span>' % esc(c["limit"])),
+         _calc_row("필요 전송 횟수", '<span data-out="summary">%s</span>' % esc(c["summary"]), total=True)],
+        "카카오 고객센터 「사진은 최대 몇장 보낼 수 있나요?」·「첨부/ 전송할 수 있는 멀티미디어는 무엇인가요?」 기준입니다. "
+        "사진·동영상 합쳐 1회 최대 120개를 고를 수 있고, 사진은 안정적인 전송을 위해 30장씩 묶어 보내며, "
+        "20MB 이상 이미지는 묶음에 포함되지 않고 파일 말풍선으로 따로 전송됩니다. "
+        "사진 1회 최대 전송량은 300MB이고 카카오톡 26.7.0 이상에서 톡클라우드를 구독하면 최대 1GB(1,024MB로 계산)입니다. "
+        "사진 1장 평균 용량으로 추정한 값이라 사진마다 용량이 다르면 실제 묶음 수·전송 횟수와 달라질 수 있습니다.")
+
+
 CALC_WIDGETS = {
     "annual-leave": calc_annual_leave,
     "selective-25": calc_selective_25,
@@ -1636,6 +1693,7 @@ CALC_WIDGETS = {
     "min-wage-2027": calc_min_wage_2027,
     "eitc-2027": calc_eitc_2027,
     "four-insurance": calc_four_insurance,
+    "kakao-photo-send": calc_kakao_photo_send,
 }
 
 
