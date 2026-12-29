@@ -836,6 +836,29 @@ var TAX_FAMILY_3 = [
       out(root, "limit", limit);
       out(root, "summary", summary);
     },
+
+    /* 프리랜서 인적용역 원천징수 — 지급액(원)·업종 구분(2: 일반 인적용역 2%, 3: 3% 유지 업종).
+       build.py _freelancer_withholding_calc() 와 같은 식·같은 반올림(원 단위, .5는 올림). */
+    "freelancer-withholding": function (root) {
+      var keys = ["rate", "tax", "local", "total", "net", "saved"];
+      var aV = val(root, "amount"), kV = val(root, "kind");
+      if (!isFinite(aV) || !isFinite(kV) || aV <= 0) return clear(root, keys);
+      var amount = Math.min(Math.round(aV), 100000000);
+      var ratePct = Math.round(kV) === 3 ? 3 : 2;
+      var tax = r(amount * ratePct / 100);
+      var local = r(tax * 10 / 100);
+      var total = tax + local;
+      var net = amount - total;
+      var oldTax = r(amount * 3 / 100);
+      var oldLocal = r(oldTax * 10 / 100);
+      var saved = oldTax + oldLocal - total;
+      out(root, "rate", ratePct === 2 ? "2.2% (소득세 2% + 지방소득세 0.2%)" : "3.3% (3% 유지 업종)");
+      out(root, "tax", won(tax));
+      out(root, "local", won(local));
+      out(root, "total", won(total));
+      out(root, "net", won(net));
+      out(root, "saved", saved > 0 ? "+" + won(saved) : "0원");
+    },
   };
 
   function init(root) {

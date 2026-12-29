@@ -38,7 +38,7 @@ GAMES_URL = "https://eum-studio.github.io/Games/"
 GAMES_NAME = "하루이음"
 YOUTUBE_URL = "https://www.youtube.com/channel/UCwHVXyWldxmwQq6mH-HA8TQ"
 YOUTUBE_NAME = "피치"
-TODAY = datetime.date(2026, 12, 29)
+TODAY = datetime.date(2026, 12, 30)
 
 # Google Analytics 4 — 계정 '이음' · 속성 '이음 통합 웹' · 웹 스트림 '이음 통합' (2026-12-14 개설)
 GA_MEASUREMENT_ID = "G-CE0N0MQ63E"
@@ -538,6 +538,12 @@ CALC_META = {
         "app": "카톡 사진 묶어보내기 계산기",
         "category": "UtilitiesApplication",
         "desc": "사진 장수와 1장 평균 용량을 넣으면 카카오 고객센터 기준으로 120개 선택 한도, 30장 묶음 수, 20MB 이상 파일 말풍선 전환, 300MB(톡클라우드 구독 시 1GB) 기준 필요 전송 횟수를 계산하는 무료 웹 도구입니다.",
+    },
+    "freelancer-withholding": {
+        "title": "프리랜서 원천징수 3.3% → 2.2% 계산(2027년 1월 1일 지급분)",
+        "app": "프리랜서 원천징수세액 계산기",
+        "category": "FinanceApplication",
+        "desc": "지급액과 업종 구분을 넣으면 2027년 1월 1일 지급분부터 적용되는 소득세법 제129조 제1항 제3호 원천징수세율(일반 인적용역 소득세 2%·지방소득세 0.2% 합계 2.2%, 3% 유지 업종 3.3%)로 원천징수세액과 실수령액, 2026년 대비 덜 떼는 금액을 계산하는 무료 웹 도구입니다.",
     },
 }
 
@@ -1669,6 +1675,56 @@ def calc_kakao_photo_send():
         "사진 1장 평균 용량으로 추정한 값이라 사진마다 용량이 다르면 실제 묶음 수·전송 횟수와 달라질 수 있습니다.")
 
 
+def _freelancer_withholding_calc(amount, kind):
+    """프리랜서 인적용역 원천징수 — 지급액(amount 원)·업종 구분(kind: 2=일반 인적용역 2%, 3=3% 유지 업종).
+
+    소득세법 제129조 제1항 제3호(법률 제22151호, 2026.12.22. 공포, 2027.1.1. 시행):
+    원천징수대상 사업소득 2%. 다만 의료보건 용역, 보험모집인, 방문판매·후원방문판매,
+    음료품 계약배달 판매 용역은 3%, 외국인 직업운동가는 20%를 유지한다.
+    부칙 제16조: 시행 이후 원천징수의무자가 소득을 지급하는 경우부터 적용(지급일 기준).
+    지방세법 제103조의13 제1항: 원천징수 소득세의 100분의 10을 개인지방소득세로 특별징수.
+    """
+    if amount <= 0:
+        return None
+    amount = min(int(round(amount)), 100000000)
+    rate_pct = 3 if kind == 3 else 2
+    tax = _r(amount * rate_pct / 100.0)
+    local = _r(tax * 10 / 100.0)
+    total = tax + local
+    net = amount - total
+    old_tax = _r(amount * 3 / 100.0)
+    old_local = _r(old_tax * 10 / 100.0)
+    saved = old_tax + old_local - total
+    rate_label = ("2.2% (소득세 2% + 지방소득세 0.2%)" if rate_pct == 2
+                  else "3.3% (3% 유지 업종)")
+    saved_label = ("+%s" % _won(saved)) if saved > 0 else "0원"
+    return {"rate": rate_label, "tax": _won(tax), "local": _won(local),
+            "total": _won(total), "net": _won(net), "saved": saved_label}
+
+
+def calc_freelancer_withholding():
+    """프리랜서 원천징수 3.3% → 2.2% — 기본 300만 원·일반 인적용역(2.2%)."""
+    c = _freelancer_withholding_calc(3000000, 2)
+    return _calc_shell(
+        "freelancer-withholding",
+        "지급액과 업종 구분을 넣으면 2027년 원천징수세액(소득세·지방소득세)과 실수령액, 2026년 대비 덜 떼는 금액이 나옵니다.",
+        [_calc_field("지급액(세전)", "amount", 3000000, "원", "10000"),
+         _calc_field("업종 구분", "kind", "2", options=[
+             ("2", "일반 인적용역(디자인·강의·번역)"),
+             ("3", "3% 유지(의료보건·보험모집 등)")])],
+        [_calc_row("2027년 원천징수세율", '<span data-out="rate">%s</span>' % esc(c["rate"])),
+         _calc_row("소득세", '<span data-out="tax">%s</span>' % esc(c["tax"])),
+         _calc_row("지방소득세(소득세의 10%)", '<span data-out="local">%s</span>' % esc(c["local"])),
+         _calc_row("원천징수 합계", '<span data-out="total">%s</span>' % esc(c["total"])),
+         _calc_row("실수령액", '<span data-out="net">%s</span>' % esc(c["net"])),
+         _calc_row("2026년(3.3%) 대비 덜 떼는 돈", '<span data-out="saved">%s</span>' % esc(c["saved"]), total=True)],
+        "소득세법 제129조 제1항 제3호(법률 제22151호, 2026.12.22. 공포, 2027.1.1. 시행)와 부칙 제16조(시행 이후 지급분부터 적용), "
+        "지방세법 제103조의13 제1항(원천징수 소득세의 10%를 개인지방소득세로 특별징수) 기준입니다. "
+        "소득세는 지급액 × 세율, 지방소득세는 소득세 × 10%를 각각 원 단위 반올림(0.5는 올림)합니다. "
+        "실제 원천세 신고에서는 10원 단위 절사나 신고 실무에 따라 1~10원 차이가 날 수 있고, "
+        "원천징수는 미리 내는 세금이라 최종 세금은 2028년 5월 종합소득세 신고에서 정산됩니다.")
+
+
 CALC_WIDGETS = {
     "annual-leave": calc_annual_leave,
     "selective-25": calc_selective_25,
@@ -1694,6 +1750,7 @@ CALC_WIDGETS = {
     "eitc-2027": calc_eitc_2027,
     "four-insurance": calc_four_insurance,
     "kakao-photo-send": calc_kakao_photo_send,
+    "freelancer-withholding": calc_freelancer_withholding,
 }
 
 
