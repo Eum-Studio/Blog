@@ -38,7 +38,7 @@ GAMES_URL = "https://eum-studio.github.io/Games/"
 GAMES_NAME = "하루이음"
 YOUTUBE_URL = "https://www.youtube.com/channel/UCwHVXyWldxmwQq6mH-HA8TQ"
 YOUTUBE_NAME = "피치"
-TODAY = datetime.date(2026, 12, 30)
+TODAY = datetime.date(2026, 12, 31)
 
 # Google Analytics 4 — 계정 '이음' · 속성 '이음 통합 웹' · 웹 스트림 '이음 통합' (2026-12-14 개설)
 GA_MEASUREMENT_ID = "G-CE0N0MQ63E"
@@ -544,6 +544,12 @@ CALC_META = {
         "app": "프리랜서 원천징수세액 계산기",
         "category": "FinanceApplication",
         "desc": "지급액과 업종 구분을 넣으면 2027년 1월 1일 지급분부터 적용되는 소득세법 제129조 제1항 제3호 원천징수세율(일반 인적용역 소득세 2%·지방소득세 0.2% 합계 2.2%, 3% 유지 업종 3.3%)로 원천징수세액과 실수령액, 2026년 대비 덜 떼는 금액을 계산하는 무료 웹 도구입니다.",
+    },
+    "durunuri-pension": {
+        "title": "2027년 두루누리 연금보험료 지원 계산(60%·월 최대 138,000원)",
+        "app": "두루누리 연금보험료 지원 계산기",
+        "category": "FinanceApplication",
+        "desc": "월 보수를 넣으면 2027년 국민연금 보험료율 10%(노사 각 5%)와 국민연금공단이 2026년 12월 22일 안내한 두루누리 연금보험료 지원율 60%·월 최대 138,000원(각 69,000원) 기준으로 지원금과 근로자 실부담, 2026년 대비 늘어난 부담을 계산하는 무료 웹 도구입니다.",
     },
 }
 
@@ -1725,6 +1731,62 @@ def calc_freelancer_withholding():
         "원천징수는 미리 내는 세금이라 최종 세금은 2028년 5월 종합소득세 신고에서 정산됩니다.")
 
 
+def _durunuri_pension_calc(amount):
+    """두루누리 연금보험료 지원 — 월 보수(amount 원) 기준 2027년 국민연금 보험료와 지원금·실부담.
+
+    국민연금법 제100조의3(두루누리 사회보험료 지원), 국민연금법 부칙(법률 제20903호) 제4조
+    연도별 요율(2026년 9.5%·2027년 10%, 사업장가입자 기여금·사용자부담금 각 5%).
+    국민연금공단 「2027년 두루누리 지원제도 변경 안내」(2026.12.22.):
+      - 사업장 요건: 근로자 10명 미만
+      - 근로자 요건: 월 기준소득월액 270만 원 미만, 지원신청일 직전 1년간 사업장 가입이력 없음
+      - 지원율: 2026년 80%(월 최대 174,800원, 각 87,400원) → 2027년 60%(월 최대 138,000원, 각 69,000원)
+    지원금은 연금보험료의 60%와 '한쪽(근로자 기여금 또는 사용자 부담금) 월 69,000원' 중 작은 금액이다.
+    """
+    if amount <= 0:
+        return None
+    amount = min(int(round(amount)), 10000000)
+    eligible = amount < 2700000
+    side = _r(amount * 5 / 100.0)
+    total = side * 2
+    if eligible:
+        each = min(_r(amount * 5 / 100.0 * 60 / 100.0), 69000)
+    else:
+        each = 0
+    support = each * 2
+    worker = side - each
+    old_side = _r(amount * 4.75 / 100.0)
+    old_each = min(_r(amount * 4.75 / 100.0 * 80 / 100.0), 87400) if eligible else 0
+    old_worker = old_side - old_each
+    diff = worker - old_worker
+    return {
+        "eligible": "지원 대상(월 보수 270만 원 미만)" if eligible else "보수 기준 초과(270만 원 이상, 지원 대상 아님)",
+        "total": _won(total), "side": _won(side), "support": _won(support),
+        "worker": _won(worker), "old_worker": _won(old_worker),
+        "diff": ("+%s" % _won(diff)) if diff > 0 else "0원",
+    }
+
+
+def calc_durunuri_pension():
+    """두루누리 연금보험료 지원 — 기본 월 보수 200만 원."""
+    c = _durunuri_pension_calc(2000000)
+    return _calc_shell(
+        "durunuri-pension",
+        "월 보수를 넣으면 2027년 국민연금 보험료(10%)와 두루누리 지원금(60%), 근로자 실부담, 2026년과의 차이가 나옵니다.",
+        [_calc_field("월 보수(기준소득월액)", "amount", 2000000, "원", "10000")],
+        [_calc_row("지원 대상 여부", '<span data-out="eligible">%s</span>' % esc(c["eligible"])),
+         _calc_row("2027년 국민연금 보험료(10%)", '<span data-out="total">%s</span>' % esc(c["total"])),
+         _calc_row("노사 각 부담(5%)", '<span data-out="side">%s</span>' % esc(c["side"])),
+         _calc_row("두루누리 지원(60%, 월 최대 138,000원)", '<span data-out="support">%s</span>' % esc(c["support"])),
+         _calc_row("근로자 실부담(2027년)", '<span data-out="worker">%s</span>' % esc(c["worker"])),
+         _calc_row("2026년 근로자 실부담(80% 지원)", '<span data-out="old_worker">%s</span>' % esc(c["old_worker"])),
+         _calc_row("2027년에 더 내는 돈(근로자)", '<span data-out="diff">%s</span>' % esc(c["diff"]), total=True)],
+        "국민연금법 제100조의3과 국민연금공단 「2027년 두루누리 지원제도 변경 안내」(2026.12.22.) 기준입니다. "
+        "2027년 보험료율 10%(근로자 기여금·사용자 부담금 각 5%)에 지원율 60%를 적용하되 한쪽(근로자 몫 또는 사업주 몫) "
+        "월 69,000원을 상한으로 둡니다. 보수 기준은 월 기준소득월액 270만 원 미만이고, 근로자 10명 미만 사업장, "
+        "지원신청일 직전 1년간 사업장 가입이력이 없는 신규가입자, 재산세 과세표준 6억 원·종합소득 4,300만 원 미만 요건도 함께 충족해야 합니다. "
+        "기준소득월액 상·하한(2027년 6월분까지 41만~659만 원)과 고용보험료 지원은 반영하지 않았습니다.")
+
+
 CALC_WIDGETS = {
     "annual-leave": calc_annual_leave,
     "selective-25": calc_selective_25,
@@ -1751,6 +1813,7 @@ CALC_WIDGETS = {
     "four-insurance": calc_four_insurance,
     "kakao-photo-send": calc_kakao_photo_send,
     "freelancer-withholding": calc_freelancer_withholding,
+    "durunuri-pension": calc_durunuri_pension,
 }
 
 

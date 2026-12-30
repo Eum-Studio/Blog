@@ -859,6 +859,29 @@ var TAX_FAMILY_3 = [
       out(root, "net", won(net));
       out(root, "saved", saved > 0 ? "+" + won(saved) : "0원");
     },
+    "durunuri-pension": function (root) {
+      var keys = ["eligible", "total", "side", "support", "worker", "old_worker", "diff"];
+      var aV = val(root, "amount");
+      if (!isFinite(aV) || aV <= 0) return clear(root, keys);
+      var amount = Math.min(Math.round(aV), 10000000);
+      var eligible = amount < 2700000;
+      var side = r(amount * 5 / 100);
+      var total = side * 2;
+      var each = eligible ? Math.min(r(amount * 5 / 100 * 60 / 100), 69000) : 0;
+      var support = each * 2;
+      var worker = side - each;
+      var oldSide = r(amount * 4.75 / 100);
+      var oldEach = eligible ? Math.min(r(amount * 4.75 / 100 * 80 / 100), 87400) : 0;
+      var oldWorker = oldSide - oldEach;
+      var diff = worker - oldWorker;
+      out(root, "eligible", eligible ? "지원 대상(월 보수 270만 원 미만)" : "보수 기준 초과(270만 원 이상, 지원 대상 아님)");
+      out(root, "total", won(total));
+      out(root, "side", won(side));
+      out(root, "support", won(support));
+      out(root, "worker", won(worker));
+      out(root, "old_worker", won(oldWorker));
+      out(root, "diff", diff > 0 ? "+" + won(diff) : "0원");
+    },
   };
 
   function init(root) {
