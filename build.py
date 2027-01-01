@@ -38,7 +38,7 @@ GAMES_URL = "https://eum-studio.github.io/Games/"
 GAMES_NAME = "하루이음"
 YOUTUBE_URL = "https://www.youtube.com/channel/UCwHVXyWldxmwQq6mH-HA8TQ"
 YOUTUBE_NAME = "피치"
-TODAY = datetime.date(2026, 12, 31)
+TODAY = datetime.date(2027, 1, 2)
 
 # Google Analytics 4 — 계정 '이음' · 속성 '이음 통합 웹' · 웹 스트림 '이음 통합' (2026-12-14 개설)
 GA_MEASUREMENT_ID = "G-CE0N0MQ63E"
